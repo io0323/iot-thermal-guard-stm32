@@ -2,7 +2,7 @@
 
 2026-11-21 · @io（原本：Claude Docs「作品01 詳細設計書」）
 
-要件定義・基本設計書（第8章の決定を含む）を実装できる粒度まで落とした書類。数値・型・順序はこの書類を正とし、UART の形とコード値は iot-common-spec v0.2.1 を正とする。ここにないことは実装で決めず、docs/open-questions.md に記録する。
+要件定義・基本設計書（第8章の決定を含む）を実装できる粒度まで落とした書類。数値・型・順序はこの書類を正とし、UART の形とコード値は iot-common-spec v0.2.4 を正とする。ここにないことは実装で決めず、docs/open-questions.md に記録する。
 
 ## 1. リポジトリとビルド
 
@@ -30,7 +30,7 @@ iot-thermal-guard-stm32/
 ├── renode/                    # nucleo_f401re.repl、.resc
 ├── tools/                     # gen_golden_vectors.py、gen_ntc_table.py、check_size.py
 ├── third_party/               # unity、cmock、cmsis_core、cmsis_device_f4、stm32f4xx_hal_driver（submodule）
-├── external/iot-common-spec/  # submodule。タグ v0.2.1 に固定
+├── external/iot-common-spec/  # submodule。タグ v0.2.4 に固定
 ├── docs/                      # open-questions.md、test-spec.md、adr/
 ├── CLAUDE.md / README.md
 └── .github/workflows/ci.yml
@@ -61,7 +61,7 @@ iot-thermal-guard-stm32/
 ### ports.h
 
 ```c
-typedef struct { uint32_t (*now_ms)(void); uint32_t (*cycles)(void); } tick_port_t;   /* cycles: 実機は DWT、ホストは ns */
+typedef struct { uint32_t (*now_ms)(void); uint32_t (*cycles)(void); uint32_t (*cycles_per_us)(void); } tick_port_t;   /* cycles: 実機は DWT、ホストは ns */
 typedef struct { bool (*take_sample)(uint16_t *raw); void (*restart)(void); } adc_port_t; /* 100ms ごとに1値 */
 typedef struct { void (*set_duty_pm)(uint16_t pm); } pwm_port_t;                        /* 0–1000 ‰ */
 typedef enum { LED_GREEN, LED_YELLOW, LED_RED } led_t;
@@ -70,7 +70,7 @@ typedef struct { void (*set_led)(led_t led, bool on); void (*set_buzzer)(bool on
 typedef struct { size_t (*read)(uint8_t *buf, size_t cap); size_t (*write)(const uint8_t *buf, size_t len); } uart_port_t;
 typedef struct { void (*refresh)(void); } wdt_port_t;
 typedef enum { RESET_UNKNOWN, RESET_POWER_ON, RESET_PIN, RESET_WATCHDOG, RESET_SOFTWARE,
-               RESET_BROWNOUT, RESET_LOW_POWER } reset_reason_t;   /* CR-2 の値と同じ順 */
+               RESET_BROWNOUT, RESET_LOW_POWER } reset_reason_t;   /* 共通仕様 v0.2.2 #38 の reset_reason と同じ値 */
 typedef struct { reset_reason_t (*reason)(void); uint16_t (*count)(void); void (*system_reset)(void); } reset_port_t;
 typedef struct { size_t (*gather)(uint8_t *buf, size_t cap); } entropy_port_t;
 typedef struct { uint16_t uart_ring_dropped; uint16_t uart_errors; uint16_t stack_peak; } bsp_diag_t;
@@ -246,12 +246,12 @@ auto(t)= t < 35.00℃ → 0、 35.00〜45.00℃ → (t − 3500) × 400 ÷ 1000�
 
 ## 6. UART リンクと指令処理
 
-フレームの形とコード値は iot-common-spec v0.2.1 の第7章とゴールデンに従う。この章は、仕様が決めていない作品01の内側（キュー、順序、検証、記憶）を定める。
+フレームの形とコード値は iot-common-spec v0.2.4 の第7章とゴールデンに従う。この章は、仕様が決めていない作品01の内側（キュー、順序、検証、記憶）を定める。
 
 ### フレームの符号化と復号（lib と service/link）
 
 - `[type u8][seq u16 LE][len u8][payload][crc u16 LE]` を COBS で符号化し、末尾に 0x00。CRC-16/CCITT-FALSE（多項式 0x1021、初期値 0xFFFF、反転なし、XOR なし）を type から payload 末尾までにかける
-- ペイロードは構造体を memcpy せず、`put_u16le()` などで項目ごとに詰める。送るフレームの最大は生の16バイト（TELEMETRY・EVENT）、符号化後18バイト
+- ペイロードは構造体を memcpy せず、`put_u16le()` などで項目ごとに詰める。送るフレームの最大は生の21バイト（DIAG）、符号化後23バイト（区切りの 0x00 を含む）
 - 復号の失敗は理由ごとに数える：cobs\_error、length\_mismatch（len と実際の長さが違う）、crc\_mismatch、unexpected\_type（作品01が受けるのは HEARTBEAT と CMD だけ）、rx\_overflow。どれも ACK を返さず破棄する
 
 ### 受信
@@ -263,7 +263,7 @@ auto(t)= t < 35.00℃ → 0、 35.00〜45.00℃ → (t − 3500) × 400 ÷ 1000�
 ### 送信
 
 - 送信キューは16枚の枠で、枠には符号化前の種別とペイロードを入れる。seq は「符号化して送り出すとき」に種別ごとのカウンタから割り当てる。このためキューで捨てたフレームは seq に欠番を作らず、契約テスト `seq_per_type` と矛盾しない。捨てた件数は診断値 tx\_dropped に残す
-- 満杯のとき：TELEMETRY・HEARTBEAT はそのまま捨てる。STATE・EVENT・ACK はキュー内で最も古い TELEMETRY または HEARTBEAT を押し出して入る。押し出せるものがなければ捨てる。それ以外の順序は入れた順（FIFO）
+- 満杯のとき：TELEMETRY・HEARTBEAT はそのまま捨てる。STATE・DIAG・EVENT・ACK はキュー内で最も古い TELEMETRY または HEARTBEAT を押し出して入る。押し出せるものがなければ捨てる。それ以外の順序は入れた順（FIFO）
 - 実機は TXE 割り込みで128バイトの送信リングから送る。task\_link はリングに1フレーム分の空きがあるときだけ符号化して移す。ホストはノンブロッキングの write
 - 1秒あたりの送信量は TELEMETRY・HEARTBEAT で約30バイトで、115200bps（約11.5kB/s）に対して十分に小さい
 
@@ -291,7 +291,7 @@ auto(t)= t < 35.00℃ → 0、 35.00〜45.00℃ → (t − 3500) × 400 ÷ 1000�
 | それ以外 | — | — | rejected（unknown\_op） |
 
 - 引数の長さが表と違えば rejected（invalid\_arg）。applied と limited は SET\_FAN\_OVERRIDE 以外では 0。rejected・failed では reason を必ず入れる
-- ACK を送信キューに入れられないときは、実際の実行結果をそのまま重複キャッシュに残し、tx\_dropped を数える（作品03の再送で正しい ACK が届く）。failed（internal）は現時点で使う場面がない。expired は返さない（CR-4）
+- ACK を送信キューに入れられないときは、実際の実行結果をそのまま重複キャッシュに残し、tx\_dropped を数える（作品03の再送で正しい ACK が届く）。failed（internal）は現時点で使う場面がない。expired は返さない（共通仕様 v0.2.2 #40）
 - 重複キャッシュ：16件の静的な配列（cmd\_ref、status、reason、limited、applied）。古いものから上書き。重複による再送はリースを延長しない
 - リースの期限は task\_link が10msごとに `now - expires >= 0` で判定し、切れたら手動指定を解除して出力を再計算する。上位断（LOST）でも解除する
 
@@ -384,9 +384,9 @@ mcu_c_01 [--temp <℃>] [--scenario <file.csv>] [--log <file.jsonl>] [UART_PATH]
 | 段 | 対象 | 手段 | 主な観点 |
 | --- | --- | --- | --- |
 | 単体 | lib・service・app の各モジュール | Unity＋CMock。ポートはモック | COBS・CRC の往復、変換表の境界、フィルタ、遷移表の全行（状態×入力の全組合せ）、指令の全検証条件、重複キャッシュの押し出し、送信キューの満杯 |
-| ゴールデン | フレームの符号化・復号 | iot-common-spec v0.2.1 の `uart/golden/*.json` から生成したテストベクタ | 下記 |
+| ゴールデン | フレームの符号化・復号 | iot-common-spec v0.2.4 の `uart/golden/*.json` から生成したテストベクタ | 下記 |
 | 仮想時間シナリオ | app＋service＋フェイクのポート | `tests/scenario/sim_harness`（1ms ずつ時間を進める）＋CSV | NFR-01 の2.5秒、承認の流れ、センサー故障と復帰、上位断10秒、リースの期限ちょうど、STATE の60秒周期、uptime\_ms の一周をまたぐ動作 |
-| 契約 | ホスト版のバイナリ | `iotspec-contract --role mcu-c-01 --target-cmd "./build/host/mcu_c_01 {uart}" --junit contract.xml` | 7チェックすべて |
+| 契約 | ホスト版のバイナリ | `iotspec-contract --role mcu-c-01 --target-cmd "./build/host/mcu_c_01 {uart}" --junit contract.xml` | 11チェックすべて |
 | Renode | target-renode の .elf | Robot Framework（renode-test） | 起動と STATE→BOOT、TELEMETRY の1秒周期、CMD と ACK、ウォッチドッグリセット、PWM のレジスタ値 |
 
 ### ゴールデンのテストベクタ
@@ -401,7 +401,7 @@ mcu_c_01 [--temp <℃>] [--scenario <file.csv>] [--log <file.jsonl>] [UART_PATH]
 
 | ジョブ | 内容 | 追加するフェーズ |
 | --- | --- | --- |
-| host | submodule ごと取り出し → host-debug でビルド → CTest → `uv tool install "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.1"` → 契約テスト → JUnit・ログを成果物に | P1 |
+| host | submodule ごと取り出し → host-debug でビルド → CTest → `uv tool install "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.4"` → 契約テスト → JUnit・ログを成果物に | P1 |
 | quality | host-coverage で gcovr（app・service の行 80% 以上）、cppcheck（MISRA アドオン）、clang-tidy、lizard（循環的複雑度 10 以下）、Doxygen の警告ゼロ、malloc・float の grep | P4 |
 | target | arm-none-eabi-gcc で target-debug と target-release。`tools/check_size.py` が Flash 64KB・RAM 16KB 以内を確かめる | P5 |
 | renode | target-renode をビルドして renode-test。続けて Renode で契約テスト（先に仮想時間と実時間の比を確かめる。ADR-0006） | P6 |
@@ -437,4 +437,4 @@ Claude Code には7フェーズに分けて渡す。P1 で契約テストが通�
 | 区分 | 作品01 または 共通仕様。共通仕様のものは変更案の書類に CR として移し、作品01の中で吸収しない |
 | 状態 | 未決／決定（日付と内容）。「仮実装」は私が許した件だけに使う |
 
-最初の登録として、CR-1〜5 を「共通仕様・未決（作品01は設計書第8章の暫定対応で実装）」として載せる。実機フェーズで決めるもの（ファンが2線式か4線式か、ピン割り当ての最終版、変換表の実測での置き換え、しきい値を Flash に保持するか）も、「実機フェーズ」と書いて同じ表に残す。
+最初の登録として、CR-1〜5 を「共通仕様・未決（作品01は設計書第8章の暫定対応で実装）」として載せる（当時の暫定。共通仕様 v0.2.2 で CR-1〜5 が決まり、P8 で追従した）。実機フェーズで決めるもの（ファンが2線式か4線式か、ピン割り当ての最終版、変換表の実測での置き換え、しきい値を Flash に保持するか）も、「実機フェーズ」と書いて同じ表に残す。

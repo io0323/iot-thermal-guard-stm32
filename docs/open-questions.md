@@ -72,3 +72,5 @@
 | 62 | P8：fw_version | — | — | 作品01 | 決定（2026-12-03）：0x0002（"0.2"）に上げ、CHANGELOG を v0.2.0 とする（#8 の 0x0001 を置き換える） |
 | 63 | P8：上位断で手動指定を解除したときの UPSTREAM_LOST と INTERLOCK_RELEASED の順序。共通仕様 第7章が順序を定めるのは、状態遷移の EVENT と ACK だけ | A：UPSTREAM_LOST → INTERLOCK_RELEASED（代役と同じ。原因が先、結果が後）／B：逆 | A | 作品01 | 未決 |
 | 64 | P8：送信キューが満杯のときの DIAG の扱い。詳細設計書 第6章は TELEMETRY・HEARTBEAT（捨てる）と STATE・EVENT・ACK（押し出して入る）だけを定める | A：STATE・EVENT・ACK と同じく、古い TELEMETRY・HEARTBEAT を押し出して入る（GET_DIAG の応答で、ACK だけが届くのを避ける）／B：TELEMETRY・HEARTBEAT と同じく捨てる | A | 作品01 | 未決 |
+| 65 | P8：設計書の写しに残った古い記述（CR-1〜5 の暫定、v0.2.1、DIAG のないフレームの大きさなど）を直すか | — | — | 作品01 | 決定（2026-12-03）：直す。当時の決定や暫定の記録（基本設計書 第8章の決定事項の表の4、詳細設計書 第11章の最初の登録の文、03-common-spec-cr-v0.2.2.md の表）は消さず、末尾に「（当時の暫定。共通仕様 v0.2.2 で CR-1〜5 が決まり、P8 で追従した）」と書き足す。現在の仕様を述べている箇所は v0.2.2 の内容に書き換える |
+| 66 | P8：引き上げ中に強制全開を切り替えたとき、INTERLOCK を送るか | — | — | 作品01 | 決定（2026-12-03）：送らない。INTERLOCK は「手動指定を状態の下限で引き上げているか」だけを表し、強制全開はその状態を変えないため（`app/cooling_policy.h` の `cooling_interlocked`） |
