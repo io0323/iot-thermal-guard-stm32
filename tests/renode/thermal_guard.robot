@@ -96,6 +96,18 @@ DMA：循環で、半分転送と全転送の割り込みが100ms ごとに交�
     ${ccr}=    Read Register    ${TIM3_CCR1}
     Should Be Equal As Integers    ${ccr}    1344    CCR1 = 400 × 3360 ÷ 1000
 
+診断：GET_DIAG に DIAG → ACK の順で返す
+    [Documentation]    Renode のリセット要因は常に power_on（1）と読まれる（ADR-0006）
+    Run Seconds With Heartbeat    3
+    Boot Reset Reason Should Be    1
+    ${ref}=    Send Get Diag
+    Run Seconds With Heartbeat    1
+    ${diag}=    Diag Should Precede Ack    ${ref}
+    Log    ${diag}    console=yes
+    Should Be Equal As Integers    ${diag.reset_reason}    1
+    Should Be Equal As Integers    ${diag.rx_crc_errors}    0
+    Should Be Equal As Integers    ${diag.rx_frame_errors}    0
+
 温度と CRITICAL：25℃ から 65℃ まで変化率の上限より遅く上げると CRITICAL、CCR1 が 3360
     Run Seconds With Heartbeat    3
     Last State Should Be    NORMAL

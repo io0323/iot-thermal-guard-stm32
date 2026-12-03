@@ -1,7 +1,7 @@
 """Robot Framework のキーワード：Renode の USART2 のフレームを読み書きする（P6、ADR-0006）。
 
 Renode の USART2 を TCP のソケット端末（`emulation CreateServerSocketTerminal`）に出し、このライブラリが
-つないで、iot-common-spec v0.2.1（submodule）の `FrameReader`・`decode_frame`・`encode_frame` で復号・符号化する。
+つないで、iot-common-spec v0.2.4（submodule）の `FrameReader`・`decode_frame`・`encode_frame` で復号・符号化する。
 フレームはバイナリなので、Renode の文字列のテスターは使わない。
 
 iotspec は Python 3.12 のパッケージだが、ここで使う `iotspec.uart`（frames・cobs・crc）と `iotspec.constants` は
@@ -24,6 +24,7 @@ if str(_IOTSPEC_SRC) not in sys.path:
 from iotspec.uart.frames import (  # noqa: E402
     Ack,
     Cmd,
+    Diag,
     Discarded,
     Event,
     FrameReader,
@@ -35,6 +36,7 @@ from iotspec.uart.frames import (  # noqa: E402
 
 OP_SET_FAN_OVERRIDE = 0x01
 OP_CLEAR_OVERRIDE = 0x02
+OP_GET_DIAG = 0x11
 EVENT_BOOT = 1
 STATE_NAMES = {0: "INIT", 1: "NORMAL", 2: "WARNING", 3: "CRITICAL", 4: "SENSOR_FAULT"}
 
@@ -171,8 +173,25 @@ class ThermalGuardUart:
             raise AssertionError(f"ACK が期待と違う：{a}（status {status}、applied {applied} を期待）")
         return a
 
+    def boot_reset_reason_should_be(self, reason, mark=0):
+        """mark から先の最初の BOOT の from が reason（reset_reason の値）で、to が 0 であること。"""
+        boots = [f for f in self._since(mark) if isinstance(f, Event) and f.code == EVENT_BOOT]
+        if not boots or (boots[0].from_state, boots[0].to_state) != (int(reason), 0):
+            raise AssertionError(f"BOOT の from・to が {reason}・0 でない：{boots[:1]}")
+
+    def diag_should_precede_ack(self, cmd_ref, mark=0):
+        """cmd_ref の GET_DIAG に DIAG → ACK（done）の順で返っていること。DIAG を返す。"""
+        frames = self._since(mark)
+        at = next((i for i, f in enumerate(frames) if isinstance(f, Ack) and f.cmd_ref == int(cmd_ref)), None)
+        if at is None or frames[at].status != 1:
+            raise AssertionError(f"cmd_ref {cmd_ref} の ACK（done）が来ない")
+        diags = [f for f in frames[:at] if isinstance(f, Diag)]
+        if not diags:
+            raise AssertionError("ACK より前に DIAG が来ない")
+        return diags[-1]
+
     def count_frames(self, kind, mark=0):
-        cls = {"STATE": State, "EVENT": Event, "TELEMETRY": Telemetry, "HEARTBEAT": Heartbeat, "ACK": Ack}[kind]
+        cls = {"STATE": State, "EVENT": Event, "TELEMETRY": Telemetry, "HEARTBEAT": Heartbeat, "ACK": Ack, "DIAG": Diag}[kind]
         return sum(1 for f in self._since(mark) if isinstance(f, cls))
 
     # ---- 送る ----
@@ -193,6 +212,12 @@ class ThermalGuardUart:
         """SET_FAN_OVERRIDE を送り、cmd_ref を返す。"""
         self._cmd_ref = (self._cmd_ref + 1) % 0x10000
         self._send(Cmd(self._next_seq(Cmd.TYPE), self._cmd_ref, OP_SET_FAN_OVERRIDE, int(ttl_s), (int(duty_pm),)))
+        return self._cmd_ref
+
+    def send_get_diag(self):
+        """GET_DIAG を送り、cmd_ref を返す。"""
+        self._cmd_ref = (self._cmd_ref + 1) % 0x10000
+        self._send(Cmd(self._next_seq(Cmd.TYPE), self._cmd_ref, OP_GET_DIAG, 0))
         return self._cmd_ref
 
     # ---- 温度 ----

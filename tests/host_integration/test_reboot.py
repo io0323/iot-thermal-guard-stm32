@@ -2,7 +2,7 @@
 
 実行（リポジトリの直下で、先に host-debug をビルドしておく）::
 
-    uv run --with "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.1" --with pytest pytest tests/host_integration
+    uv run --with "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.4" --with pytest pytest tests/host_integration
 
 確かめること（open-questions #34・#35・#38）:
 
@@ -10,7 +10,9 @@
 2. hang から 400ms 以上 2600ms 以内に、別の boot_id の STATE → BOOT が来る
    （上限＝ウォッチドッグ 500＋health の周期 100＋INIT の最長 2000。下限はウォッチドッグを待たずに再起動していないことの確認）
 3. 再起動後の各種別（STATE・EVENT・TELEMETRY・HEARTBEAT）の seq が 0 から始まり、uptime_ms も 0 から数え直す
-4. ログの boot の行が power_on・0 → watchdog・1。シナリオの時刻は続くので、hang は1回だけ起きる
+4. 再起動のあとの BOOT の from が 3（watchdog）、GET_DIAG の DIAG の reset_reason・reset_count が再起動を反映している（P8）
+5. MCU_C_01_RESET_REASON は7つの名前だけを受け付け、それ以外は終了コード 2（P8、#60）
+6. ログの boot の行が power_on・0 → watchdog・1。シナリオの時刻は続くので、hang は1回だけ起きる
 """
 
 from __future__ import annotations
@@ -26,7 +28,18 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from iotspec.uart.frames import Discarded, Event, FrameReader, Heartbeat, State, Telemetry
+from iotspec.uart.frames import (
+    Ack,
+    Cmd,
+    Diag,
+    Discarded,
+    Event,
+    FrameReader,
+    Heartbeat,
+    State,
+    Telemetry,
+    encode_frame,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 BINARY = ROOT / "build" / "host" / "mcu_c_01"
@@ -37,6 +50,10 @@ UPPER_MS = 500 + 100 + 2000  # #34
 LOWER_MS = 400  # #34
 RUN_SECONDS = 8.0  # 再起動後の TELEMETRY・HEARTBEAT が来るまで
 EVENT_BOOT = 1
+OP_GET_DIAG = 0x11
+RESET_POWER_ON = 1
+RESET_WATCHDOG = 3
+GET_DIAG_DELAY_S = 0.5  # STATE を受けてから GET_DIAG を送るまで
 ENV_KEYS = ("MCU_C_01_RESET_REASON", "MCU_C_01_RESET_COUNT", "MCU_C_01_SCENARIO_ELAPSED_MS")
 
 
@@ -67,9 +84,15 @@ def _run(tmp_path: Path) -> Run:
     )
     reader = FrameReader()  # 0x00 で区切り、decode_frame で復号する
     rx: list[Rx] = []
+    diag_at: list[float] = []  # GET_DIAG を送る時刻（起動ごとに1回）
+    sent = 0
     try:
         deadline = time.monotonic() + RUN_SECONDS
         while time.monotonic() < deadline:
+            if diag_at and time.monotonic() >= diag_at[0]:
+                diag_at.pop(0)
+                os.write(master, encode_frame(Cmd(sent, 0x100 + sent, OP_GET_DIAG, 0)))
+                sent += 1
             ready, _, _ = select.select([master], [], [], 0.05)
             if not ready:
                 continue
@@ -78,7 +101,10 @@ def _run(tmp_path: Path) -> Run:
             except OSError:
                 continue  # 再起動の間に相手側がいなくなる瞬間（Linux は EIO）
             now = time.monotonic()
-            rx.extend(Rx(now, f) for f in reader.feed(data))
+            for f in reader.feed(data):
+                rx.append(Rx(now, f))
+                if isinstance(f, State):
+                    diag_at.append(now + GET_DIAG_DELAY_S)
         assert proc.poll() is None, f"ホスト版が途中で終了した（終了コード {proc.returncode}）"
     finally:
         if proc.poll() is None:
@@ -158,6 +184,32 @@ def test_3_seq_and_uptime_restart(run: Run) -> None:
             f"（続いていれば約 {continued_ms:.0f}）"
         )
         assert first_after.uptime_ms < HANG_AT_MS < continued_ms - 1000
+
+
+def test_boot_from_is_reset_reason(run: Run) -> None:
+    boots = [r.frame for r in run.rx if isinstance(r.frame, Event) and r.frame.code == EVENT_BOOT]
+    assert [(b.from_state, b.to_state) for b in boots] == [(RESET_POWER_ON, 0), (RESET_WATCHDOG, 0)]
+
+
+def test_get_diag_reflects_reboot(run: Run) -> None:
+    frames = [r.frame for r in run.rx]
+    diags = [(i, f) for i, f in enumerate(frames) if isinstance(f, Diag)]
+    assert [(d.reset_reason, d.reset_count) for _, d in diags] == [(RESET_POWER_ON, 0), (RESET_WATCHDOG, 1)]
+    for n, (i, diag) in enumerate(diags):
+        ack = next(f for f in frames[i:] if isinstance(f, Ack))
+        assert (ack.cmd_ref, ack.status) == (0x100 + n, 1)
+        assert diag.seq == 0  # 種別ごとの連番。再起動で振り直す
+        print(f"\nDIAG {encode_frame(diag).hex(' ')}\n  {diag}")
+
+
+def test_reset_reason_env_is_validated(tmp_path: Path) -> None:
+    names = ("unknown", "power_on", "pin", "watchdog", "software", "brownout", "low_power")
+    for name in (*names, "WATCHDOG", "bad", ""):
+        env = {k: v for k, v in os.environ.items() if k not in ENV_KEYS}
+        env["MCU_C_01_RESET_REASON"] = name
+        # 正しい名前なら、ないシリアルを開けずに終了コード 1 になる（起動前の検査は通る）
+        done = subprocess.run([str(BINARY), str(tmp_path / "no-such-tty")], env=env, cwd=ROOT, timeout=5)
+        assert done.returncode == (1 if name in names else 2), name
 
 
 def test_4_log_boot_lines(run: Run) -> None:
