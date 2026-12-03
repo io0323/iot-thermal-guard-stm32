@@ -321,16 +321,25 @@ static void test_get_status_sends_state_then_ack(void)
     TEST_ASSERT_FALSE(RES.send_state);
 }
 
-static void test_get_diag_ack_only(void)
+static void test_get_diag_sends_diag_then_ack(void)
 {
     link_cmd_t c = mk(7, OP_GET_DIAG, 0, NULL, 0);
     handle(&c, 0);
     expect_ack(7, ACK_DONE, REASON_NONE, 0, 0);
     TEST_ASSERT_FALSE(RES.send_state);
+    TEST_ASSERT_TRUE(RES.send_diag);
+    handle(&c, 10); /* 重複：DIAG を作り直して送り、前回の ACK（GET_STATUS と同じ） */
+    expect_ack(7, ACK_DONE, REASON_NONE, 0, 0);
+    TEST_ASSERT_TRUE(RES.send_diag);
+    TEST_ASSERT_EQUAL_UINT16(1, H.cmd_duplicates);
     const uint8_t a[2] = {0};
     link_cmd_t bad = mk(8, OP_GET_DIAG, 0, a, 2);
     handle(&bad, 0);
     expect_ack(8, ACK_REJECTED, REASON_INVALID_ARG, 0, 0);
+    TEST_ASSERT_FALSE(RES.send_diag);
+    handle(&bad, 10); /* rejected の重複には DIAG を送らない（#19 と同じ） */
+    expect_ack(8, ACK_REJECTED, REASON_INVALID_ARG, 0, 0);
+    TEST_ASSERT_FALSE(RES.send_diag);
 }
 
 static void test_unknown_op(void)
@@ -456,7 +465,7 @@ int main(void)
     RUN_TEST(test_threshold_unsafe_in_critical_and_fault);
     RUN_TEST(test_threshold_args_length);
     RUN_TEST(test_get_status_sends_state_then_ack);
-    RUN_TEST(test_get_diag_ack_only);
+    RUN_TEST(test_get_diag_sends_diag_then_ack);
     RUN_TEST(test_unknown_op);
     RUN_TEST(test_ttl_ignored_for_non_lease_ops);
     RUN_TEST(test_duplicate_returns_previous_ack_without_reexecuting);

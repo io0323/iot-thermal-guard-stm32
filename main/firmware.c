@@ -4,11 +4,13 @@
  * - INIT は temp_sensor が ready になる12サンプル目（約1.1秒）で抜ける。起動から2000ms までに ready にならなければ
  *   遷移表の行1で SENSOR_FAULT に入る（open-questions #26）。INIT 中に故障しても早くは抜けない。
  *   INIT の間はフレームを送らず、CMD は捨てて数え、HEARTBEAT は受け付ける
- * - INIT を抜けたら STATE → EVENT BOOT（from・to は 0、CR-2）→ STATE_CHANGED の順に送る
+ * - INIT を抜けたら STATE → EVENT BOOT（from は reset_reason、to は 0。共通仕様 v0.2.2 #38）→ STATE_CHANGED の順に送る
  * - task_ui：ボタンを読み、短押しは「鳴っている」なら消音、それ以外は承認として次の fsm_step に1回だけ渡す
  *   （当たる行がなくてもそのステップで消費する）。長押しは強制全開を切り替え、出力をすぐ計算し直す。
  *   そのあと LED・ブザーを状態のパターンに合わせる
  * - 強制全開は再起動で解除され、上位断では解除しない（ローカルの操作なので）
+ * - INTERLOCK（共通仕様 v0.2.2 #39・#42）：手動指定を状態の下限で引き上げ始めたら ACTIVE、終わったら RELEASED。
+ *   遷移の EVENT・ACK・UPSTREAM_LOST（open-questions #63）の後に送る
  * - task_health：INIT の間は直接リフレッシュする。INIT を抜けたら、sense・control・link・ui の生存報告と
  *   report の期限（最後の実行、まだなければ INIT を抜けた時刻から1500ms 以内）を確かめてからリフレッシュする
  */
@@ -63,6 +65,7 @@ static alarm_t s_alarm;
 static health_t s_health;
 static bool s_force_full;
 static bool s_ack_pending;
+static bool s_interlock; /* 手動指定を状態の下限で引き上げている（ACTIVE を送った） */
 
 static bool in_init(void)
 {
@@ -122,6 +125,33 @@ static void send_event(uint32_t now, event_code_t code, severity_t sev, uint8_t 
     (void)link_send(&s_link, &f);
 }
 
+/*
+ * 引き上げが始まった・終わったことを INTERLOCK で知らせる。出力を計算し直すたびに、きっかけになったもの
+ * （遷移の EVENT、ACK、UPSTREAM_LOST）を送った後で呼ぶ。強制全開は対象外なので、長押しでは変わらない（#61）
+ */
+static void update_interlock(uint32_t now)
+{
+    bool raised = cooling_interlocked(s_state, s_cmd.override_active, s_cmd.override_pm);
+    if (raised == s_interlock) {
+        return;
+    }
+    s_interlock = raised;
+    if (raised) {
+        send_event(now, EV_INTERLOCK_ACTIVE, SEV_WARNING, (uint8_t)s_state, (uint8_t)s_state);
+    } else {
+        send_event(now, EV_INTERLOCK_RELEASED, SEV_INFO, (uint8_t)s_state, (uint8_t)s_state);
+    }
+}
+
+static void send_diag(uint32_t now)
+{
+    fw_diag_t d;
+    link_frame_t f = {.type = (uint8_t)FRAME_DIAG};
+    firmware_diag(&d);
+    diag_make(&d, now, &f.u.diag);
+    (void)link_send(&s_link, &f);
+}
+
 static void task_sense(uint32_t now)
 {
     uint16_t raw = 0U;
@@ -135,7 +165,7 @@ static void task_sense(uint32_t now)
 static void on_init_exit(uint32_t now, const fsm_output_t *o)
 {
     send_state(now);
-    send_event(now, EV_BOOT, SEV_INFO, 0U, 0U); /* from・to は 0（CR-2） */
+    send_event(now, EV_BOOT, SEV_INFO, (uint8_t)s_reset_reason, 0U); /* from は reset_reason（共通仕様 v0.2.2 #38） */
     send_event(now, (event_code_t)o->event_code, (severity_t)o->severity, (uint8_t)o->from, (uint8_t)o->to);
     report_start(&s_report, now);
     health_report_ran(&s_health, now); /* report がまだ動いていない間の期限の起点（第7章） */
@@ -170,6 +200,7 @@ static void task_control(uint32_t now)
         }
     }
     update_output(now);
+    update_interlock(now); /* 遷移の EVENT の後（#42） */
     health_checkin(&s_health, HEALTH_CONTROL);
 }
 
@@ -189,9 +220,13 @@ static void handle_cmd(uint32_t now, const link_cmd_t *c)
     if (res.send_state) {
         send_state(now); /* GET_STATUS は STATE → ACK（open-questions #13） */
     }
+    if (res.send_diag) {
+        send_diag(now); /* GET_DIAG は DIAG → ACK（共通仕様 v0.2.2 #37） */
+    }
     link_frame_t f = {.type = (uint8_t)FRAME_ACK};
     f.u.ack = res.ack;
     (void)link_send(&s_link, &f); /* 入らなくてもキャッシュには実行結果が残る（#14） */
+    update_interlock(now); /* ACK の後（共通仕様 v0.2.2 #42） */
 }
 
 static void handle_frame(uint32_t now, const link_frame_t *f)
@@ -267,11 +302,13 @@ static void task_link(uint32_t now)
     if (!in_init()) {
         if (cmd_lease_tick(&s_cmd, now)) {
             update_output(now);
+            update_interlock(now);
         }
         if (upstream_tick(&s_up, now) == UPSTREAM_EV_LOST) {
             (void)cmd_clear_override(&s_cmd);
             update_output(now);
             send_event(now, EV_UPSTREAM_LOST, SEV_WARNING, (uint8_t)s_state, (uint8_t)s_state);
+            update_interlock(now); /* LOST → RELEASED（open-questions #63） */
         }
     }
     transmit(now);
@@ -387,6 +424,7 @@ void firmware_init(const ports_t *ports, const fw_observer_t *obs)
     health_init(&s_health);
     s_force_full = false; /* 再起動で解除 */
     s_ack_pending = false;
+    s_interlock = false;
     s_p->wdt->refresh();
     apply_alarm(now, true);
     for (size_t i = 0; i < FW_TASK_COUNT; i++) {
@@ -424,6 +462,7 @@ void firmware_diag(fw_diag_t *out)
         .sched = &s_sched,
         .cmd_dropped_init = s_cmd.cmd_dropped_init,
         .cmd_duplicates = s_cmd.cmd_duplicates,
+        .cycles_per_us = s_p->tick->cycles_per_us(),
     };
     temp_counters(&src.temp_clamped, &src.temp_rejected);
     s_p->bsp_diag->read(&src.bsp);

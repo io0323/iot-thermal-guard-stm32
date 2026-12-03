@@ -44,4 +44,13 @@ uint16_t cooling_floor(fsm_state_t s);
  */
 uint16_t cooling_duty(fsm_state_t s, int16_t t_c100, bool manual, uint16_t manual_pm, bool force_full);
 
+/**
+ * @brief 手動指定を状態の下限で引き上げているか（INTERLOCK の対象）。強制全開は数えない（open-questions #61）。
+ * @param s         状態
+ * @param manual    手動指定が有効か
+ * @param manual_pm 手動指定の値（0–1000）
+ * @return 引き上げていれば true
+ */
+bool cooling_interlocked(fsm_state_t s, bool manual, uint16_t manual_pm);
+
 #endif /* APP_COOLING_POLICY_H */

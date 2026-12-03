@@ -60,6 +60,17 @@ static void test_force_full(void)
     TEST_ASSERT_EQUAL_UINT16(1000, cooling_duty(ST_NORMAL, 2500, true, 100, true));
 }
 
+static void test_interlocked(void)
+{
+    TEST_ASSERT_FALSE(cooling_interlocked(ST_WARNING, false, 0u)); /* 手動指定がない */
+    TEST_ASSERT_FALSE(cooling_interlocked(ST_NORMAL, true, 0u));   /* 下限 0 */
+    TEST_ASSERT_TRUE(cooling_interlocked(ST_WARNING, true, 699u));
+    TEST_ASSERT_FALSE(cooling_interlocked(ST_WARNING, true, 700u)); /* 下限と同じなら引き上げていない */
+    TEST_ASSERT_TRUE(cooling_interlocked(ST_CRITICAL, true, 999u));
+    TEST_ASSERT_FALSE(cooling_interlocked(ST_CRITICAL, true, 1000u));
+    TEST_ASSERT_TRUE(cooling_interlocked(ST_SENSOR_FAULT, true, 999u));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -69,5 +80,6 @@ int main(void)
     RUN_TEST(test_manual_replaces_auto);
     RUN_TEST(test_manual_limited_by_floor);
     RUN_TEST(test_force_full);
+    RUN_TEST(test_interlocked);
     return UNITY_END();
 }

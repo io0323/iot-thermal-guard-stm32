@@ -1,6 +1,6 @@
 /**
  * @file event_map.h
- * @brief 遷移（from・to）→ EVENT の code と severity（基本設計書 第8章の表、CR-5 の暫定。1遷移1件）。
+ * @brief 遷移（from・to）→ EVENT の code と severity（共通仕様 v0.2.2 第7章「状態遷移とEVENT」、#41。1遷移1件）。
  *
  * | 遷移                                              | code                 | severity                 |
  * | NORMAL → WARNING                                  | 3 THRESHOLD_EXCEEDED | warning                  |

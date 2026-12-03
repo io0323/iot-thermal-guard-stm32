@@ -1,4 +1,4 @@
-/* event_map：基本設計書 第8章の表の全行と、表にない遷移 */
+/* event_map：共通仕様 v0.2.4 第7章「状態遷移とEVENT」の表の遷移の全行と、表にない遷移（BOOT・UPSTREAM・INTERLOCK の行は test_firmware） */
 #include "event_map.h"
 #include "unity.h"
 
@@ -62,6 +62,23 @@ static void test_not_in_table(void)
     }
 }
 
+/* 表にある遷移は16個だけ（5状態の組み合わせ25個のうち） */
+static void test_table_has_exactly_16_transitions(void)
+{
+    const fsm_state_t all[5] = {ST_INIT, ST_NORMAL, ST_WARNING, ST_CRITICAL, ST_SENSOR_FAULT};
+    int n = 0;
+    for (int i = 0; i < 5; i++) {
+        for (int j = 0; j < 5; j++) {
+            uint8_t c = 99u;
+            uint8_t s = 99u;
+            if (event_map(all[i], all[j], &c, &s)) {
+                n++;
+            }
+        }
+    }
+    TEST_ASSERT_EQUAL_INT(16, n);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -71,5 +88,6 @@ int main(void)
     RUN_TEST(test_sensor_recovered);
     RUN_TEST(test_init_state_changed_follows_destination);
     RUN_TEST(test_not_in_table);
+    RUN_TEST(test_table_has_exactly_16_transitions);
     return UNITY_END();
 }

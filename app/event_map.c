@@ -15,7 +15,7 @@ typedef struct {
 /* NOLINTNEXTLINE(bugprone-easily-swappable-parameters) */
 bool event_map(fsm_state_t from, fsm_state_t to, uint8_t *code, uint8_t *severity)
 {
-    /* 基本設計書 第8章の表を、遷移ごとの行に展開したもの */
+    /* 共通仕様 第7章「状態遷移とEVENT」の表を、遷移ごとの行に展開したもの */
     static const event_row_t k_rows[] = {
         {ST_INIT, ST_NORMAL, EV_STATE_CHANGED, SEV_INFO},
         {ST_INIT, ST_WARNING, EV_STATE_CHANGED, SEV_WARNING},
