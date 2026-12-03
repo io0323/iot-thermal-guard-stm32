@@ -12,6 +12,7 @@
 #include <stdint.h>
 
 #include "link.h"
+#include "link_frame.h"
 #include "ports.h"
 #include "scheduler.h"
 

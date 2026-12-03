@@ -57,8 +57,12 @@ static size_t pack_ack(const link_ack_t *a, uint8_t *p)
     return LINK_LEN_ACK;
 }
 
+/* args が長すぎれば 0 */
 static size_t pack_cmd(const link_cmd_t *c, uint8_t *p)
 {
+    if (c->args_len > LINK_CMD_ARGS_MAX) {
+        return 0U;
+    }
     put_u16le(&p[0], c->cmd_ref);
     p[2] = c->op;
     put_u16le(&p[3], c->ttl_s);
@@ -90,9 +94,6 @@ size_t link_payload_pack(const link_frame_t *f, uint8_t *out, size_t cap)
         n = pack_diag(&f->u.diag, tmp);
         break;
     case FRAME_CMD:
-        if (f->u.cmd.args_len > LINK_CMD_ARGS_MAX) {
-            return 0U;
-        }
         n = pack_cmd(&f->u.cmd, tmp);
         break;
     case FRAME_ACK:

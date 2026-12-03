@@ -143,11 +143,27 @@ static void update_interlock(uint32_t now)
     }
 }
 
+static void collect_diag(fw_diag_t *out)
+{
+    diag_sources_t src = {
+        .reset_reason = s_reset_reason,
+        .reset_count = s_reset_count,
+        .link = &s_link.cnt,
+        .sched = &s_sched,
+        .cmd_dropped_init = s_cmd.cmd_dropped_init,
+        .cmd_duplicates = s_cmd.cmd_duplicates,
+        .cycles_per_us = s_p->tick->cycles_per_us(),
+    };
+    temp_counters(&src.temp_clamped, &src.temp_rejected);
+    s_p->bsp_diag->read(&src.bsp);
+    diag_collect(out, &src);
+}
+
 static void send_diag(uint32_t now)
 {
     fw_diag_t d;
     link_frame_t f = {.type = (uint8_t)FRAME_DIAG};
-    firmware_diag(&d);
+    collect_diag(&d);
     diag_make(&d, now, &f.u.diag);
     (void)link_send(&s_link, &f);
 }
@@ -455,16 +471,5 @@ uint32_t firmware_now_ms(void)
 
 void firmware_diag(fw_diag_t *out)
 {
-    diag_sources_t src = {
-        .reset_reason = s_reset_reason,
-        .reset_count = s_reset_count,
-        .link = &s_link.cnt,
-        .sched = &s_sched,
-        .cmd_dropped_init = s_cmd.cmd_dropped_init,
-        .cmd_duplicates = s_cmd.cmd_duplicates,
-        .cycles_per_us = s_p->tick->cycles_per_us(),
-    };
-    temp_counters(&src.temp_clamped, &src.temp_rejected);
-    s_p->bsp_diag->read(&src.bsp);
-    diag_collect(out, &src);
+    collect_diag(out);
 }

@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 
+#include "link_frame.h"
 #include "sat.h"
 
 /* サイクル数 → µs。0xFFFF で飽和（#58） */
