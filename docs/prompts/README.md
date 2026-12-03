@@ -11,7 +11,7 @@
 | P5 | [P5-prompt.md](P5-prompt.md) | STM32 ターゲット版（LL、割り込み、起動コード、リンカスクリプト）、サイズ・スタック・ISR の検査、CI の target ジョブ | [#5](https://github.com/io0323/iot-thermal-guard-stm32/pull/5) | #42〜#51 |
 | P6 | [P6-prompt.md](P6-prompt.md) | Renode（プラットフォーム定義、DMA のモデル、Robot のテスト、Renode の上での契約テスト）、CI の renode ジョブ | [#6](https://github.com/io0323/iot-thermal-guard-stm32/pull/6) | #52〜#56 |
 | P7 | [P7-prompt.md](P7-prompt.md) | 書類の仕上げ（テスト仕様書とトレーサビリティの検査、実機フェーズの手順書、README、CHANGELOG） | [#7](https://github.com/io0323/iot-thermal-guard-stm32/pull/7)・[#8](https://github.com/io0323/iot-thermal-guard-stm32/pull/8) | — |
-| P8 | （本文はリポジトリにない） | 共通仕様 v0.2.4 への追従（DIAG、BOOT のリセット要因、INTERLOCK） | P8 の PR | #57〜#66（#1〜#5 もこのフェーズで決定になった） |
+| P8 | （本文はリポジトリにない） | 共通仕様 v0.2.4 への追従（DIAG、BOOT のリセット要因、INTERLOCK） | [#9](https://github.com/io0323/iot-thermal-guard-stm32/pull/9) | #57〜#66（#1〜#5 もこのフェーズで決定になった） |
 
 ## プロンプトのあとに決めたこと
 
