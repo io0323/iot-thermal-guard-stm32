@@ -13,10 +13,10 @@
 
 #define LINK_RX_BUF_SIZE 224U  /**< 0x00 までをためるフレームバッファ */
 #define LINK_TXQ_SLOTS 16U     /**< 送信キューの枠数 */
-#define LINK_TX_PAYLOAD_MAX 16U /**< 枠に入れるペイロードの最大（作品01が送るのは最大10バイト） */
+#define LINK_TX_PAYLOAD_MAX 16U /**< 枠に入れるペイロードの最大（作品01が送るのは最大15バイトの DIAG） */
 
 /** 種別ごとの seq カウンタの添字（作品01が送る種別だけ）。 */
-enum { LINK_SEQ_TELEMETRY, LINK_SEQ_EVENT, LINK_SEQ_HEARTBEAT, LINK_SEQ_STATE, LINK_SEQ_ACK, LINK_SEQ_COUNT };
+enum { LINK_SEQ_TELEMETRY, LINK_SEQ_EVENT, LINK_SEQ_HEARTBEAT, LINK_SEQ_STATE, LINK_SEQ_DIAG, LINK_SEQ_ACK, LINK_SEQ_COUNT };
 
 /** 送信キューの枠。符号化前の種別とペイロード（seq は送り出すときに割り当てる）。 */
 typedef struct {
@@ -81,7 +81,7 @@ const uint8_t *link_rx_last_raw(const link_t *l, size_t *len);
 /**
  * @brief 送信キューに入れる。seq は無視し、送り出すときに割り当てる。
  *
- * 満杯のとき：TELEMETRY・HEARTBEAT は捨てる。STATE・EVENT・ACK はキュー内で最も古い TELEMETRY または
+ * 満杯のとき：TELEMETRY・HEARTBEAT は捨てる。STATE・DIAG・EVENT・ACK はキュー内で最も古い TELEMETRY または
  * HEARTBEAT を押し出して入る。押し出せるものがなければ捨てる。捨てた件数（押し出した分も）は tx_dropped。
  * @param l 対象
  * @param f フレーム（作品01が送る種別だけ）

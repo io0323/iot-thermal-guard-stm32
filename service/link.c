@@ -99,6 +99,8 @@ static int seq_index(uint8_t type)
         return LINK_SEQ_HEARTBEAT;
     case FRAME_STATE:
         return LINK_SEQ_STATE;
+    case FRAME_DIAG:
+        return LINK_SEQ_DIAG;
     case FRAME_ACK:
         return LINK_SEQ_ACK;
     default:

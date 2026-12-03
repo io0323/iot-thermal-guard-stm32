@@ -3,7 +3,9 @@
  * ① 01→03 の全件で符号化が hex と一致（expected.discarded が crc_mismatch のものを除く）
  * ② 全件で復号が frame の項目と一致（crc_mismatch のものを除く）
  * ③ crc_mismatch のものは復号が crc_mismatch で失敗
- * ④ 件数が生成時と一致
+ * ④ expected.discarded が not_converted のもの（MQTT に変換しない DIAG と GET_DIAG の ACK）も①②で照合する
+ * ⑤ 17番が「ACK rejected invalid_arg」として一致する
+ * ⑥ 件数が生成時と一致
  */
 #include <string.h>
 
@@ -11,8 +13,8 @@
 #include "link.h"
 #include "unity.h"
 
-/* iot-common-spec v0.2.1 のゴールデンの件数。タグを上げて件数が変わったらここを見直す。 */
-#define GOLDEN_EXPECTED_COUNT 27u
+/* iot-common-spec v0.2.4 のゴールデンの件数。タグを上げて件数が変わったらここを見直す。 */
+#define GOLDEN_EXPECTED_COUNT 35u
 
 #define N_VECTORS (sizeof golden_vectors / sizeof golden_vectors[0])
 
@@ -46,6 +48,15 @@ static void assert_same_frame(const link_frame_t *e, const link_frame_t *a, cons
         TEST_ASSERT_EQUAL_UINT16_MESSAGE(e->u.state.fw_version, a->u.state.fw_version, name);
         TEST_ASSERT_EQUAL_HEX32_MESSAGE(e->u.state.boot_id, a->u.state.boot_id, name);
         TEST_ASSERT_EQUAL_UINT16_MESSAGE(e->u.state.period_ms, a->u.state.period_ms, name);
+        break;
+    case FRAME_DIAG:
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(e->u.diag.uptime_ms, a->u.diag.uptime_ms, name);
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE(e->u.diag.reset_reason, a->u.diag.reset_reason, name);
+        TEST_ASSERT_EQUAL_UINT16_MESSAGE(e->u.diag.reset_count, a->u.diag.reset_count, name);
+        TEST_ASSERT_EQUAL_UINT16_MESSAGE(e->u.diag.rx_crc_errors, a->u.diag.rx_crc_errors, name);
+        TEST_ASSERT_EQUAL_UINT16_MESSAGE(e->u.diag.rx_frame_errors, a->u.diag.rx_frame_errors, name);
+        TEST_ASSERT_EQUAL_UINT16_MESSAGE(e->u.diag.max_loop_us, a->u.diag.max_loop_us, name);
+        TEST_ASSERT_EQUAL_UINT16_MESSAGE(e->u.diag.overruns, a->u.diag.overruns, name);
         break;
     case FRAME_CMD:
         TEST_ASSERT_EQUAL_UINT16_MESSAGE(e->u.cmd.cmd_ref, a->u.cmd.cmd_ref, name);
@@ -139,10 +150,38 @@ static void test_crc_mismatch_vectors_fail(void)
         TEST_ASSERT_EQUAL_MESSAGE(LINK_RX_CRC_MISMATCH, link_frame_decode(g->bytes, g->len - 1u, &f), g->name);
         checked++;
     }
-    TEST_ASSERT_EQUAL_size_t(1, checked); /* v0.2.1 ではゴールデン23の1件 */
+    TEST_ASSERT_EQUAL_size_t(1, checked); /* ゴールデン23の1件 */
 }
 
 /* ④ */
+static void test_not_converted_vectors_are_checked(void)
+{
+    size_t diag = 0u;
+    size_t ack = 0u;
+    for (size_t i = 0; i < N_VECTORS; i++) {
+        const golden_vector_t *g = &golden_vectors[i];
+        if (!g->not_converted) {
+            continue;
+        }
+        TEST_ASSERT_TRUE_MESSAGE(g->from_device && !g->crc_mismatch, g->name); /* ①②の対象になっている */
+        diag += (g->frame.type == (uint8_t)FRAME_DIAG) ? 1u : 0u;
+        ack += (g->frame.type == (uint8_t)FRAME_ACK) ? 1u : 0u;
+    }
+    TEST_ASSERT_EQUAL_size_t(1, diag); /* 30 */
+    TEST_ASSERT_EQUAL_size_t(1, ack);  /* 31 */
+}
+
+/* ⑤ */
+static void test_17_is_ack_rejected_invalid_arg(void)
+{
+    const golden_vector_t *g = &golden_vectors[16];
+    TEST_ASSERT_EQUAL_STRING("17_ack_rejected_invalid_arg", g->name);
+    TEST_ASSERT_EQUAL_UINT8(2, g->frame.u.ack.status);
+    TEST_ASSERT_EQUAL_UINT8(2, g->frame.u.ack.reason);
+    TEST_ASSERT_EQUAL_UINT16(0, g->frame.u.ack.applied); /* 作品01は rejected の applied に 0 を入れる */
+}
+
+/* ⑥ */
 static void test_count_matches_generation(void)
 {
     TEST_ASSERT_EQUAL_size_t(GOLDEN_GENERATED_COUNT, N_VECTORS);
@@ -156,6 +195,8 @@ int main(void)
     RUN_TEST(test_decode_all_match_frame);
     RUN_TEST(test_receive_path_for_upstream_frames);
     RUN_TEST(test_crc_mismatch_vectors_fail);
+    RUN_TEST(test_not_converted_vectors_are_checked);
+    RUN_TEST(test_17_is_ack_rejected_invalid_arg);
     RUN_TEST(test_count_matches_generation);
     return UNITY_END();
 }

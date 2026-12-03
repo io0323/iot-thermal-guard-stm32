@@ -1,6 +1,6 @@
 /**
  * @file link_frame.h
- * @brief UART フレームの型と符号化・復号（iot-common-spec v0.2.1 第7章、詳細設計書 第6章）。
+ * @brief UART フレームの型と符号化・復号（iot-common-spec v0.2.4 第7章、詳細設計書 第6章）。
  *
  * 形：`[type u8][seq u16 LE][len u8][payload][crc u16 LE]` を COBS で符号化し、末尾に 0x00。
  * CRC-16/CCITT-FALSE を type から payload 末尾までにかける。
@@ -20,6 +20,7 @@ typedef enum {
     FRAME_EVENT = 0x02,
     FRAME_HEARTBEAT = 0x03,
     FRAME_STATE = 0x04,
+    FRAME_DIAG = 0x05,
     FRAME_CMD = 0x10,
     FRAME_ACK = 0x11
 } frame_type_t;
@@ -38,6 +39,7 @@ typedef enum {
 #define LINK_LEN_EVENT 10U /**< EVENT のペイロード長 */
 #define LINK_LEN_HEARTBEAT 4U /**< HEARTBEAT のペイロード長 */
 #define LINK_LEN_STATE 8U /**< STATE のペイロード長 */
+#define LINK_LEN_DIAG 15U /**< DIAG のペイロード長 */
 #define LINK_LEN_ACK 7U /**< ACK のペイロード長 */
 
 /** TELEMETRY 0x01 */
@@ -71,6 +73,17 @@ typedef struct {
     uint16_t period_ms; /**< TELEMETRY の周期（ms） */
 } link_state_t;
 
+/** DIAG 0x05（v0.2.2 #37）。u16 の項目は 0xFFFF で飽和させる。 */
+typedef struct {
+    uint32_t uptime_ms; /**< 起動からのミリ秒 */
+    uint8_t reset_reason; /**< リセット要因（reset_reason_t の値） */
+    uint16_t reset_count; /**< リセット回数 */
+    uint16_t rx_crc_errors; /**< CRC が合わずに捨てた件数 */
+    uint16_t rx_frame_errors; /**< COBS・長さ・種別・受信あふれで捨てた件数の合計 */
+    uint16_t max_loop_us; /**< ループ1周の実行時間の最大（µs） */
+    uint16_t overruns; /**< オーバーランの件数 */
+} link_diag_t;
+
 /** CMD 0x10。args は生のバイト列（解釈は command_handler）。 */
 typedef struct {
     uint16_t cmd_ref; /**< 指令の識別子（ACK で返す） */
@@ -99,6 +112,7 @@ typedef struct {
         link_event_t event;
         link_heartbeat_t heartbeat;
         link_state_t state;
+        link_diag_t diag;
         link_cmd_t cmd;
         link_ack_t ack;
     // cppcheck-suppress misra-c2012-19.2 ; ADR-0002 D-16（同じ union の閉じ側の行）
@@ -146,7 +160,7 @@ size_t link_encode_raw(uint8_t type, uint16_t seq, const uint8_t *payload, size_
 size_t link_frame_encode(const link_frame_t *f, uint8_t *out, size_t cap);
 
 /**
- * @brief 符号化済みのフレーム（区切りの 0x00 を除く）を復号する。6種別すべてを受け付ける。
+ * @brief 符号化済みのフレーム（区切りの 0x00 を除く）を復号する。7種別すべてを受け付ける。
  *
  * 検査の順序は COBS → 最短の長さ → CRC → len → 種別 → 種別ごとのペイロード長（open-questions #12）。
  * @param enc 符号化済みのバイト列（0x00 を含まない）

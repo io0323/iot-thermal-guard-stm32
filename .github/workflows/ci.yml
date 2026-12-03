@@ -25,7 +25,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
 
       - name: 契約テストキット
-        run: uv tool install "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.1"
+        run: uv tool install "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.4"
 
       - name: 契約テスト（MQTT ブローカーは使わない）
         run: >-
@@ -35,7 +35,7 @@ jobs:
 
       - name: 再起動の結合テスト（pty 越し、pytest）
         run: >-
-          uv run --with "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.1" --with pytest
+          uv run --with "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.4" --with pytest
           pytest tests/host_integration
 
       - name: 契約テストの結果とログ
@@ -135,7 +135,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
 
       - name: 契約テストキット
-        run: uv tool install "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.1"
+        run: uv tool install "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.4"
 
       - name: 契約テスト（Renode）
         run: >-
