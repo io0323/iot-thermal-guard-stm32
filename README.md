@@ -3,7 +3,7 @@
 [![ci](https://github.com/io0323/iot-thermal-guard-stm32/actions/workflows/ci.yml/badge.svg)](https://github.com/io0323/iot-thermal-guard-stm32/actions/workflows/ci.yml)
 
 温度を監視してファンを回し、異常を LED・ブザー・UART で知らせる、STM32F401RE 向けのベアメタルのファームウェアです（C11、作品01「高機能センサー制御・安全監視デバイス」、device_id `mcu-c-01`）。
-上位（作品03）がいなくても、単独で安全側（ファン全開・警報）に倒します。上位とは [iot-common-spec](https://github.com/io0323/iot-common-spec) v0.2.1 の UART フレームでやり取りします。
+上位（作品03）がいなくても、単独で安全側（ファン全開・警報）に倒します。上位とは [iot-common-spec](https://github.com/io0323/iot-common-spec) v0.2.4 の UART フレームでやり取りします。
 **確かめた範囲**：PC で動くホスト版（単体テスト・ゴールデン・仮想時間のシナリオ・契約テスト・pytest）と、Renode（エミュレーター）の上のターゲット版（Robot Framework・契約テスト）。すべて CI で動きます。
 **実機（Nucleo-F401RE）ではまだ確かめていません。** 実機でしか確かめられないことは [docs/hardware-phase.md](docs/hardware-phase.md) に手順として残しています。
 
@@ -68,30 +68,30 @@ stateDiagram-v2
 
 | 段 | 何を確かめるか | 件数 | CI のジョブ |
 | --- | --- | --- | --- |
-| 単体 | lib・service・app の各モジュール（Unity、ポートはフェイク）。遷移表の全行、指令の全検証条件、重複キャッシュ、COBS・CRC | 24 実行ファイル・211 件 | host |
-| ゴールデン | iot-common-spec v0.2.1 の `uart/golden/` 全件の符号化・復号・壊れたフレーム | 5 件 | host |
-| 仮想時間のシナリオ | firmware 全体を 1ms 刻みの仮想時間で CSV から動かす（NFR-01、故障、承認、長押し、hang） | 26 件 | host |
-| 契約 | `iotspec-contract --role mcu-c-01` の7チェック（ホスト版） | 7 件 | host |
-| pytest | ホスト版を pty 越しに動かし、hang → 疑似ウォッチドッグの再起動 → 新しい boot_id | 5 件 | host |
+| 単体 | lib・service・app の各モジュール（Unity、ポートはフェイク）。遷移表の全行、指令の全検証条件、重複キャッシュ、COBS・CRC | 24 実行ファイル・225 件 | host |
+| ゴールデン | iot-common-spec v0.2.4 の `uart/golden/` 35件の符号化・復号・壊れたフレーム | 7 件 | host |
+| 仮想時間のシナリオ | firmware 全体を 1ms 刻みの仮想時間で CSV から動かす（NFR-01、故障、承認、長押し、hang、INTERLOCK） | 30 件 | host |
+| 契約 | `iotspec-contract --role mcu-c-01` の11チェック（ホスト版） | 11 件 | host |
+| pytest | ホスト版を pty 越しに動かし、hang → 疑似ウォッチドッグの再起動 → 新しい boot_id、BOOT の from、DIAG | 8 件 | host |
 | 品質ゲート | カバレッジ 80% 以上・MISRA（cppcheck）・clang-tidy・複雑度 10 以下・Doxygen・禁止項目、トレーサビリティ | 6 ゲート＋1 | quality |
 | ターゲット | target-debug・target-release を警告ゼロでビルド、Flash・RAM・スタック・ISR の検査 | 4 検査 × 2 | target |
-| Renode | target-renode を Renode で動かす（Robot Framework）と、Renode の上での契約テスト | 7 件＋7 チェック | renode |
+| Renode | target-renode を Renode で動かす（Robot Framework）と、Renode の上での契約テスト | 8 件＋11 チェック | renode |
 
 単体・ゴールデン・シナリオは CTest の27の実行ファイルで、件数は `RUN_TEST` の数です。
 
 ## 主な数値
 
-どれもテストや CI の出力にある値です。CI の値は main（`a188fd6`）の [run 44911885413](https://github.com/io0323/iot-thermal-guard-stm32/actions/runs/44911885413) のものです。
+どれもテストや CI の出力にある値です。CI の値は P8 のブランチ（`25bd93f`）の [run 47092052443](https://github.com/io0323/iot-thermal-guard-stm32/actions/runs/47092052443) のものです。
 
 | 項目 | 値 | 基準 | 出典 |
 | --- | --- | --- | --- |
 | NFR-01：crit を超えてからファン100% まで | 1,500 ms（1℃/s）・1,500 ms（10℃/s）・1,525 ms（40℃/s） | 2,500 ms 以内 | `./build/host/tests/test_scenarios` の出力（仮想時間）、PR #2 |
 | hang からの再起動（ホスト版、実時間） | hang から新しい boot_id の STATE まで 1,504 ms | 400〜2,600 ms（open-questions #34） | pytest の出力（CI の host ジョブ）、PR #3 |
 | hang からの再起動（仮想時間） | hang 3,000 ms → 再起動 3,400 ms → STATE・BOOT 4,500 ms | — | `test_scenarios` の出力 |
-| Flash（target-release） | 14,708 / 65,536 バイト（22.4%） | 64KB 以内（NFR-04） | CI の target ジョブ（`tools/check_size.py`） |
+| Flash（target-release） | 15,664 / 65,536 バイト（23.9%） | 64KB 以内（NFR-04） | CI の target ジョブ（`tools/check_size.py`） |
 | RAM（target-release、スタック 4KB を含む） | 5,684 / 16,384 バイト（34.7%） | 16KB 以内（NFR-04） | 同上 |
-| スタックの最悪の深さ（見積もり） | 1,560 / 4,096 バイト（38.1%） | 4KB 以内 | CI の target ジョブ（`tools/stack_report.py`） |
-| スタックの最大使用量（Renode で実行、塗りの残り） | 1,204 バイト | 見積もり以下 | CI の renode ジョブ（Robot の「スタック」、`tools/renode-stack-margin.sh`） |
+| スタックの最悪の深さ（見積もり） | 1,792 / 4,096 バイト（43.8%） | 4KB 以内 | CI の target ジョブ（`tools/stack_report.py`） |
+| スタックの最大使用量（Renode で実行、塗りの残り） | 1,260 バイト | 見積もり以下 | CI の renode ジョブ（Robot の「スタック」、`tools/renode-stack-margin.sh`） |
 | ISR の実行時間（見積もり） | 最悪 2.65 μs（USART2） | 各 20 μs 以内（NFR-03） | [docs/isr-review.md](docs/isr-review.md)（`tools/isr_report.py`） |
 | 行カバレッジ（app・service） | 93%（app 94%、service 92%） | 80% 以上（NFR-08） | CI の quality ジョブ（gcovr）、PR #4（93.4%） |
 | Renode の仮想時間と実時間の比（契約テストの設定） | 0.88〜0.98 倍 | 0.7〜9 倍 | [ADR-0006](docs/adr/ADR-0006-renode.md)、CI の renode ジョブ（`tools/renode-contract.sh --measure 20`） |
@@ -102,22 +102,22 @@ stateDiagram-v2
 
 | 場所 | 内容 |
 | --- | --- |
-| [docs/design/](docs/design/) | 要件定義・基本設計書、詳細設計書、共通仕様の変更案（Claude Docs の原本の写し。指示がない限り編集しない） |
+| [docs/design/](docs/design/) | 要件定義・基本設計書、詳細設計書、共通仕様の変更案（v0.2.2 で採用済み。Claude Docs の原本の写し。指示がない限り編集しない） |
 | [docs/adr/](docs/adr/README.md) | 設計判断の記録（ADR-0001〜0006：回路の前提、MISRA の逸脱、テストの基盤、ツールチェーン、クロック・ピン、Renode） |
 | [docs/test-spec.md](docs/test-spec.md) | テスト仕様書。FR・NFR とテストの対応表、受け入れ基準 |
 | [docs/hardware-phase.md](docs/hardware-phase.md) | 実機フェーズの手順書。実機でしか確かめられないことを1項目ずつ |
 | [docs/isr-review.md](docs/isr-review.md) | ISR のレビュー表と実行時間の見積もり |
 | [docs/open-questions.md](docs/open-questions.md) | 未決の論点と決定の記録（仕様にないことは、ここに書いて人が決めた） |
 | [docs/prompts/](docs/prompts/README.md) | フェーズごとに Claude Code に渡したプロンプト（P1〜P7） |
-| [CHANGELOG.md](CHANGELOG.md) | 版ごとの変更（v0.1.0） |
+| [CHANGELOG.md](CHANGELOG.md) | 版ごとの変更（v0.1.0、v0.2.0） |
 | [CLAUDE.md](CLAUDE.md) | Claude Code が守る決まり（正とする書類の順、コードの決まり、コマンド） |
 
 ## 開発の進め方
 
-設計書（[docs/design/](docs/design/)）と [CLAUDE.md](CLAUDE.md) をもとに、Claude Code にフェーズごと（P1〜P7、[詳細設計書 第10章](docs/design/02-detailed-design.md)）のプロンプトで実装させました。プロンプトは [docs/prompts/](docs/prompts/README.md) にあります。
+設計書（[docs/design/](docs/design/)）と [CLAUDE.md](CLAUDE.md) をもとに、Claude Code にフェーズごと（P1〜P8、[詳細設計書 第10章](docs/design/02-detailed-design.md)）のプロンプトで実装させました。プロンプトは [docs/prompts/](docs/prompts/README.md) にあります。
 
 - 各フェーズは main から `phase/pN-…` を切り、完了条件をすべて満たしてから PR にし、人がレビューしてマージしました
-- 仕様や設計書にないことは Claude Code が実装で決めず、[docs/open-questions.md](docs/open-questions.md) に選択肢と推奨を書いて作業を止め、人が決めました（「決定」の列。#1〜#7 は未決のまま：共通仕様の CR-1〜5 と実機フェーズ）
+- 仕様や設計書にないことは Claude Code が実装で決めず、[docs/open-questions.md](docs/open-questions.md) に選択肢と推奨を書いて作業を止め、人が決めました（「決定」の列。#6・#7 は実機フェーズで決めるので未決のまま）
 - 設計の誤りが見つかったときは、人が設計書の原本を直し、リポジトリの写しを同じように直すよう指示しました
 
 ## 必要なもの
@@ -159,22 +159,22 @@ ctest --preset host-debug --output-on-failure                     # 単体テス
 ## 契約テスト
 
 ```sh
-uv tool install "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.1"
+uv tool install "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.4"
 iotspec-contract --role mcu-c-01 --target-cmd "./build/host/mcu_c_01 --log contract-log.jsonl {uart}" --junit contract.xml
 ```
 
-7つのチェック（boot_order、ack、duplicate_cmd_ref、upstream_lost_restored、frame_encoding、seq_per_type、converted_schema）を行います。
+11のチェック（boot_order、boot_reset_reason、ack、get_diag、ttl_s_range、duplicate_cmd_ref、upstream_lost_restored、frame_encoding、no_expired、seq_per_type、converted_schema）を行います。
 10秒の途絶を含むので、1回におよそ15秒かかります。MQTT ブローカーは要りません。
 
 ## 再起動の結合テスト（pytest）
 
 ```sh
-uv run --with "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.1" --with pytest pytest tests/host_integration
+uv run --with "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.4" --with pytest pytest tests/host_integration
 ```
 
 pty の組を作ってホスト版を `--scenario tests/scenario/data/hang_reboot.csv` で動かし、iotspec の `FrameReader`（`decode_frame`）でフレームを読みます。
 3000ms の `hang` のあと、疑似ウォッチドッグで起動し直して別の boot_id の STATE → BOOT が来ること（hang から 400〜2600ms）、
-再起動後の seq と uptime_ms が 0 から始まること、ログの boot の行が `watchdog`・1 になることを確かめます。実測した時間は出力に表示されます。
+再起動後の seq と uptime_ms が 0 から始まること、ログの boot の行が `watchdog`・1 になること、BOOT の from が 3（watchdog）で、GET_DIAG に返る DIAG も再起動を反映していることを確かめます。実測した時間は出力に表示されます。
 
 ## ホスト版の使い方
 
@@ -200,7 +200,7 @@ UART とログのファイルは `O_CLOEXEC` で開いていて、起動し直�
 
 | 環境変数 | 内容 |
 | --- | --- |
-| `MCU_C_01_RESET_REASON` | リセット要因（`power_on`・`pin`・`watchdog`・`software`・`brownout`・`low_power`・`unknown`）。なければ `power_on` |
+| `MCU_C_01_RESET_REASON` | リセット要因（`power_on`・`pin`・`watchdog`・`software`・`brownout`・`low_power`・`unknown`）。なければ `power_on`。この7つ以外（空文字も）は終了コード 2。BOOT の from と DIAG で送る |
 | `MCU_C_01_RESET_COUNT` | リセット回数（0xFFFF で止まる）。なければ 0。あればログを追記で開く |
 | `MCU_C_01_SCENARIO_ELAPSED_MS` | シナリオの時刻の引き継ぎ。再起動してもシナリオは続き、`hang` は1回だけ起きる。uptime_ms は 0 から数え直す |
 
@@ -234,6 +234,7 @@ UART とログのファイルは `O_CLOEXEC` で開いていて、起動し直�
 | EVENT | `uptime_ms`、`code`、`severity`、`from`、`to`、`temp_c100` |
 | HEARTBEAT | `uptime_ms` |
 | STATE | `fw_version`、`boot_id`（16進8桁の文字列）、`period_ms` |
+| DIAG | `uptime_ms`、`reset_reason`、`reset_count`、`rx_crc_errors`、`rx_frame_errors`、`max_loop_us`、`overruns` |
 | CMD | `cmd_ref`、`op`、`ttl_s`、`args`（16進の文字列） |
 | ACK | `cmd_ref`、`status`、`reason`、`limited`、`applied` |
 
@@ -290,12 +291,12 @@ cmake --preset target-debug && cmake --build --preset target-debug       # -Og -
 | スタック | 可変長配列・再帰がない。最悪の深さ（main からの最深の経路＋割り込みの入れ子＋例外の枠）が 4KB に収まる | `tools/stack_report.py` |
 | ISR | ループがない。命令数からの見積もりで各 20μs 以内（NFR-03） | `tools/isr_report.py` |
 
-使用量（main の CI の target ジョブ。P6 で #54 の修正を入れたあとの値で、P5 の PR #5 の値より 4 バイト大きい）：
+使用量（P8 の CI の target ジョブ、run 47092052443）：
 
 | プリセット | Flash | RAM | スタックの最悪の深さ |
 | --- | --- | --- | --- |
-| target-release（`-Os -g`） | 14,708 / 65,536 バイト（22.4%） | 5,684 / 16,384 バイト（34.7%） | 1,560 / 4,096 バイト（38.1%） |
-| target-debug（`-Og -g3`） | 14,196 / 65,536 バイト（21.7%） | 5,684 / 16,384 バイト（34.7%） | 1,504 / 4,096 バイト（36.7%） |
+| target-release（`-Os -g`） | 15,664 / 65,536 バイト（23.9%） | 5,684 / 16,384 バイト（34.7%） | 1,792 / 4,096 バイト（43.8%） |
+| target-debug（`-Og -g3`） | 15,144 / 65,536 バイト（23.1%） | 5,684 / 16,384 バイト（34.7%） | 1,552 / 4,096 バイト（37.9%） |
 
 クロック・ピン・割り込みの優先度は [ADR-0005](docs/adr/ADR-0005-clock-pins-peripherals.md) と `bsp/stm32f4/pinmap.h` にあります。
 
@@ -307,7 +308,7 @@ cmake --preset target-debug && cmake --build --preset target-debug       # -Og -
 cmake --preset target-renode && cmake --build --preset target-renode   # build/target-renode/mcu_c_01.elf
 tools/renode-test.sh                                                   # Robot Framework のテスト（tests/renode/）
 tools/renode-contract.sh --measure 20                                  # 契約テスト用の設定での仮想時間と実時間の比
-iotspec-contract --role mcu-c-01 --target-cmd "tools/renode-contract.sh {uart}"   # 契約テスト（7チェック）
+iotspec-contract --role mcu-c-01 --target-cmd "tools/renode-contract.sh {uart}"   # 契約テスト（11チェック）
 ```
 
 **`target-renode` は実機と ADC の開始方法が違います。** Renode の ADC は外部トリガー（TIM2 の TRGO）を持たないので、TIM2 の更新割り込みから ADC をソフトウェアで開始します（`ADC_SOFTWARE_START=1`）。DMA の転送と平均は実機と同じコードです。ウォッチドッグのテスト用の変数（`g_renode_hang`）も `target-renode` だけにあります。
@@ -319,10 +320,11 @@ Renode の `STM32DMA` は循環と半分転送を持たないので、それを�
 | 起動の順序（STATE → BOOT） | 合格 |
 | TELEMETRY・HEARTBEAT が仮想時間で1秒ごと | 合格 |
 | DMA の循環・半分転送の割り込みが100ms ごとに交互に来る | 合格 |
+| GET_DIAG に DIAG → ACK、BOOT の from（Renode では常に power_on） | 合格 |
 | SET_FAN_OVERRIDE 400 の ACK と TIM3 の CCR1 = 1344 | 合格 |
 | 25℃ → 65℃ で CRITICAL、CCR1 = 3360 | 合格 |
 | ループを止めると IWDG がリセットし、STATE → BOOT を送り直す | 合格 |
-| 契約テスト（Renode、7チェック） | 合格 |
+| 契約テスト（Renode、11チェック） | 合格 |
 
 ### 仮想時間の比が 0.7 を下回って契約テストが落ちたとき
 
@@ -336,7 +338,7 @@ Renode で確かめていないこと（実機フェーズで確認）：ISR の
 
 | パス | 版 |
 | --- | --- |
-| `external/iot-common-spec` | タグ `v0.2.1` |
+| `external/iot-common-spec` | タグ `v0.2.4` |
 | `third_party/unity` | ThrowTheSwitch/Unity タグ `v2.7.0` |
 | `third_party/cmsis_core` | STMicroelectronics/cmsis_core タグ `v5.9.0_20250520`（STM32CubeF4 v1.29.0） |
 | `third_party/cmsis_device_f4` | STMicroelectronics/cmsis_device_f4 タグ `v2.6.12`（STM32CubeF4 v1.29.0） |
@@ -352,7 +354,8 @@ Renode で確かめていないこと（実機フェーズで確認）：ISR の
 | P4 | 品質ゲート | 完了 |
 | P5 | STM32 ターゲット版 | 完了（実機では未確認） |
 | P6 | Renode | 完了（実機では未確認） |
-| P7 | 書類の仕上げ | 実装済み（PR 中） |
+| P7 | 書類の仕上げ | 完了 |
+| P8 | 共通仕様 v0.2.4 への追従 | 実装済み（PR 中） |
 
 ### ボタンと警報
 

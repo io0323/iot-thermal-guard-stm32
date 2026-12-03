@@ -1,4 +1,4 @@
-# Claude Code に渡したプロンプト（P1〜P7）
+# Claude Code に渡したプロンプト（P1〜P8）
 
 作品01は、設計書（[docs/design/](../design/)）と [CLAUDE.md](../../CLAUDE.md) をもとに、Claude Code にフェーズごとのプロンプトで実装させた。フェーズの分け方は [詳細設計書 第10章](../design/02-detailed-design.md) の表で、各プロンプトは「前提となる書類、作るもの、作らないもの、完了条件、止まるべき条件」の形で書いた。
 
@@ -10,7 +10,8 @@
 | P4 | [P4-prompt.md](P4-prompt.md) | 品質ゲート（カバレッジ・MISRA・clang-tidy・lizard・Doxygen・禁止項目）、CI の quality ジョブ | [#4](https://github.com/io0323/iot-thermal-guard-stm32/pull/4) | #40〜#41 |
 | P5 | [P5-prompt.md](P5-prompt.md) | STM32 ターゲット版（LL、割り込み、起動コード、リンカスクリプト）、サイズ・スタック・ISR の検査、CI の target ジョブ | [#5](https://github.com/io0323/iot-thermal-guard-stm32/pull/5) | #42〜#51 |
 | P6 | [P6-prompt.md](P6-prompt.md) | Renode（プラットフォーム定義、DMA のモデル、Robot のテスト、Renode の上での契約テスト）、CI の renode ジョブ | [#6](https://github.com/io0323/iot-thermal-guard-stm32/pull/6) | #52〜#56 |
-| P7 | [P7-prompt.md](P7-prompt.md) | 書類の仕上げ（テスト仕様書とトレーサビリティの検査、実機フェーズの手順書、README、CHANGELOG） | P7 の PR | — |
+| P7 | [P7-prompt.md](P7-prompt.md) | 書類の仕上げ（テスト仕様書とトレーサビリティの検査、実機フェーズの手順書、README、CHANGELOG） | [#7](https://github.com/io0323/iot-thermal-guard-stm32/pull/7)・[#8](https://github.com/io0323/iot-thermal-guard-stm32/pull/8) | — |
+| P8 | （本文はリポジトリにない） | 共通仕様 v0.2.4 への追従（DIAG、BOOT のリセット要因、INTERLOCK） | P8 の PR | #57〜#64（#1〜#5 もこのフェーズで決定になった） |
 
 ## プロンプトのあとに決めたこと
 
@@ -18,6 +19,6 @@
 
 - 回答で設計書の誤りが分かったときは、io が Claude Docs の原本を直し、リポジトリの写し（`docs/design/`）も同じように直すよう指示した
 - 回答がプロンプトの値を直したもの（例：#34 の pytest の上限、#48 のボタンの割り込みを使わないこと、#50・#52 の出力先）も、open-questions の決定が正である
-- 未決のまま残っているのは、共通仕様の変更案 CR-1〜5（#1〜#5。作品01の外で決める）と、実機フェーズで決めるもの（#6・#7）
+- 未決のまま残っているのは、実機フェーズで決めるもの（#6・#7）。共通仕様の変更案 CR-1〜5（#1〜#5）は共通仕様 v0.2.2 で決まり、P8 で追従した
 
 表の「open-questions で決めた番号」は、各フェーズのマージの時点で表にあった番号の範囲である。

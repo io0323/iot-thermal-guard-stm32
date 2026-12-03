@@ -49,8 +49,8 @@
 | FR-09 | 上位への通知     | UARTフレームで、TELEMETRYとHEARTBEATを1秒ごと、EVENTを状態変化時、STATEを起動直後と60秒ごとに送る。連番（seq）はフレーム種別ごとに持つ                                                                                                                                                                                                                               | Must   |
 | FR-10 | 指令受信         | CMDフレームで、しきい値変更・ファン手動指定・状態問い合わせを受け、必ずACKを返す。安全側を弱める指令は、ファン指定なら状態の下限に丸めて done・limited とし、CRITICAL・SENSOR_FAULT中のしきい値変更は拒否する（第8章）。拒否と失敗のACKには必ず理由（reason）を入れる。直近16件の cmd_ref と同じ指令には、再実行せず前回のACKを返す                                  | Must   |
 | FR-11 | ウォッチドッグ   | 独立ウォッチドッグ（タイムアウト500ms）を使う。全タスクが周期内に生存報告したときだけリフレッシュする                                                                                                                                                                                                                                                                | Must   |
-| FR-12 | 起動時処理       | INIT（最大2秒）の間に boot_id の生成、LED・ブザーの短い自己診断、フィルタの充填とADCの妥当性確認を行う。INITの間はフレームを送らず、指令も処理しない。INITを抜けるときに STATE → BOOTイベントの順に送り（第6章）、ADCが異常ならSENSOR_FAULTから始める。リセット要因はUARTで送る欄がないため（共通仕様の変更案 CR-2）、決まるまでは診断カウンタとホスト版のログに残す | Must   |
-| FR-13 | 診断情報         | 稼働時間、リセット回数、受信CRCエラー数、最大ループ時間を保持する。UARTで返すフレームがないため（変更案 CR-1）、MVPでは GET_DIAG に ACK（done）だけを返し、値はホスト版のログとデバッガで確認する                                                                                                                                                                    | Should |
+| FR-12 | 起動時処理       | INIT（最大2秒）の間に boot_id の生成、LED・ブザーの短い自己診断、フィルタの充填とADCの妥当性確認を行う。INITの間はフレームを送らず、指令も処理しない。INITを抜けるときに STATE → BOOTイベントの順に送り（第6章）、ADCが異常ならSENSOR_FAULTから始める。リセット要因は BOOT の EVENT の from と DIAG の reset_reason で送る（共通仕様 v0.2.2 #38） | Must   |
+| FR-13 | 診断情報         | 稼働時間、リセット回数、受信CRCエラー数、最大ループ時間を保持する。GET_DIAG に DIAG → ACK（done）の順で返す（共通仕様 v0.2.2 #37）                                                                                                                                                                    | Should |
 | FR-14 | 上位断の検知     | 上位のHEARTBEATが10秒途絶えたら手動指定を解除して自律制御に戻り、UPSTREAM_LOSTを送る。HEARTBEATが戻ったらUPSTREAM_RESTORED（code 8）を送る。起動から一度もHEARTBEATを受けていない場合も、起動から10秒でUPSTREAM_LOSTとする（最初のHEARTBEATではRESTOREDを送らない）。3秒の途絶は作品03側の判定で、作品01は何もしない                                                 | Must   |
 
 ## 3. 非機能要件と制約
@@ -326,7 +326,7 @@ iotspec-contract --role mcu-c-01 --target-cmd "./build/host/mcu_c_01 {uart}" --j
 
 - 引数の長さが違う指令は rejected（invalid_arg）、知らない op は rejected（unknown_op）。作品01は expired を返さない
 
-### 状態遷移で送る EVENT（CR-5 が決まるまでの暫定）
+### 状態遷移で送る EVENT（共通仕様 v0.2.2 #41 で確定。正は共通仕様 第7章「状態遷移とEVENT」で、INTERLOCK の2行もそちらにある）
 
 1回の遷移で送る EVENT は1件だけとする。from・to には遷移の前後の状態番号を入れる。
 
@@ -338,5 +338,5 @@ iotspec-contract --role mcu-c-01 --target-cmd "./build/host/mcu_c_01 {uart}" --j
 | 任意の状態 → SENSOR_FAULT                              | 5 SENSOR_FAULT                       | critical                                                                 |
 | SENSOR_FAULT → 他の状態（承認後）                      | 6 SENSOR_RECOVERED                   | info                                                                     |
 | INIT → NORMAL・WARNING・CRITICAL                       | 2 STATE_CHANGED                      | 遷移先に従う（NORMAL は info、WARNING は warning、CRITICAL は critical） |
-| 起動（INIT を抜けるとき、STATE の直後）                | 1 BOOT                               | info（from・to は 0）                                                    |
+| 起動（INIT を抜けるとき、STATE の直後）                | 1 BOOT                               | info（from は reset_reason、to は 0。共通仕様 v0.2.2 #38） |
 | 上位断・復帰                                           | 7 UPSTREAM_LOST／8 UPSTREAM_RESTORED | warning／info（from・to は現在の状態）                                   |

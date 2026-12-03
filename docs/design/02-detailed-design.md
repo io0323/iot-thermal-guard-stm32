@@ -218,7 +218,7 @@ duty   = max(base, floor, 強制全開 ? 1000 : 0)          単位は ‰（0–
 auto(t)= t < 35.00℃ → 0、 35.00〜45.00℃ → (t − 3500) × 400 ÷ 1000、 t ≧ 45.00℃ → 400（整数、切り捨て）
 ```
 
-- SET\_FAN\_OVERRIDE を受けたときの ACK は、`applied` = その時点の duty、`limited` = (指定値 < duty) とする。リースの途中で状態が上がって引き上げられても、ACK は送り直さない（CR-3 が決まれば INTERLOCK\_ACTIVE で知らせる）
+- SET\_FAN\_OVERRIDE を受けたときの ACK は、`applied` = その時点の duty、`limited` = (指定値 < duty) とする。リースの途中で状態が上がって引き上げられても、ACK は送り直さない（引き上げの開始・終了は INTERLOCK\_ACTIVE／RELEASED で知らせる。共通仕様 v0.2.2 #39・#42）
 - duty が変わったら即座に `pwm->set_duty_pm()` を呼ぶ。再計算は task\_control（100ms）に加え、指令の適用・リースの期限・強制全開の切替・状態の変化のたびに行う
 - TELEMETRY の fan\_pm は最後に PWM へ書いた duty とする
 - 実機：TIM3 CH1、タイマークロック84MHz、PSC 0、ARR 3359 で 25kHz。CCR = duty × 3360 ÷ 1000
@@ -287,7 +287,7 @@ auto(t)= t < 35.00℃ → 0、 35.00〜45.00℃ → (t − 3500) × 400 ÷ 1000�
 | CLEAR\_OVERRIDE 0x02 | 0 | — | 手動指定を解除（なくても成功）。done |
 | SET\_THRESHOLD 0x03 | 6 | CRITICAL・SENSOR\_FAULT 中は unsafe。−20.00℃ ≦ warn < crit ≦ 80.00℃、50 ≦ hyst ≦ 1000、crit−warn ≧ hyst。外れたら invalid\_arg | しきい値を置き換え。done（再起動で既定値に戻る） |
 | GET\_STATUS 0x10 | 0 | — | STATE を送り、続けて ACK（done）を送る（STATE 待ちの作品03は ACK を捨てるため、STATE を先にする）。重複した GET\_STATUS にも STATE を送り直す（読み出しで副作用がないため） |
-| GET\_DIAG 0x11 | 0 | — | ACK（done）だけ（CR-1 待ち） |
+| GET\_DIAG 0x11 | 0 | — | DIAG → ACK（done）の順に送る（共通仕様 v0.2.2 #37。DIAG の中身は第7章） |
 | それ以外 | — | — | rejected（unknown\_op） |
 
 - 引数の長さが表と違えば rejected（invalid\_arg）。applied と limited は SET\_FAN\_OVERRIDE 以外では 0。rejected・failed では reason を必ず入れる
@@ -309,7 +309,7 @@ auto(t)= t < 35.00℃ → 0、 35.00〜45.00℃ → (t − 3500) × 400 ÷ 1000�
 - 実機：RCC\_CSR のフラグ（PORRST、PINRST、IWDGRST、SFTRST、BORRST、LPWRRST）を読んで `reset_reason_t` にし、RMVF で消す。複数立っていれば IWDG → ソフトウェア → 電源投入 → BOR → 低電力 → ピン の順に優先する（電源投入では BORRSTF とピンも立つため。どのリセットでもピンは立つので最後に見る）
 - リセット回数は `.noinit` 領域にマジック値と一緒に置き、電源投入では 0 から数え直す
 - ホスト：疑似ウォッチドッグが500ms リフレッシュされないと、環境変数 `MCU_C_01_RESET_REASON=watchdog` と回数を付けて自分自身を `execv()` で起動し直す。開いている UART のパスは引数でそのまま渡す
-- リセット要因は CR-2 が決まるまで UART では送らず、診断値とホスト版のログに残す
+- リセット要因は BOOT の EVENT の from と DIAG の reset\_reason で送る（共通仕様 v0.2.2 #38）
 
 ### boot\_id
 
@@ -327,6 +327,17 @@ auto(t)= t < 35.00℃ → 0、 35.00〜45.00℃ → (t − 3500) × 400 ÷ 1000�
 | tx\_dropped | u16 | 送信キューで捨てた件数 |
 | temp\_clamped・temp\_rejected | u16 | 範囲外で丸めた、変化率で棄却した件数 |
 | max\_loop\_cycles・max\_task\_cycles\[6\]・overruns | u32・u32・u16 | スケジューラの計測（NFR-02・03 の実機測定に使う） |
+
+GET\_DIAG には、診断値から DIAG（共通仕様 v0.2.2 #37）を作って返す。u16 の項目はすべて 0xFFFF で飽和させる。
+
+| DIAG の項目 | 型 | 作り方 |
+| --- | --- | --- |
+| uptime\_ms | u32 | 送る時点の uptime |
+| reset\_reason・reset\_count | u8・u16 | 起動時に確定した値 |
+| rx\_crc\_errors | u16 | 診断値の rx\_crc\_errors |
+| rx\_frame\_errors | u16 | rx\_cobs\_errors + rx\_len\_errors + rx\_unexpected + rx\_overflow の飽和加算。bsp の uart\_ring\_dropped と uart\_errors は単位や意味が違うので入れない |
+| max\_loop\_us | u16 | max\_loop\_cycles を µs に換算。ターゲットは `cycles ÷ (SystemCoreClock ÷ 1,000,000)`、ホスト版は ÷1000（cycles がナノ秒）。係数は bsp が ports で渡す |
+| overruns | u16 | 診断値の overruns |
 
 カウンタは飽和させ、一周させない。ホスト版は終了時と SIGUSR1 を受けたときにログへ書き出す。
 

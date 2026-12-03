@@ -62,13 +62,13 @@ Renode の `STM32_ADC` は外部トリガーを持たないので、`target-reno
 | ウォッチドッグ | `g_renode_hang` に 1 を書くと IWDG がリセットし、STATE → BOOT（seq 0 から）を送り直す |
 | スタック（#54） | 塗りの残りから最大使用量（stack_peak と同じ計算）を求めてログに出す |
 
-フレームはバイナリなので、`tests/renode/ThermalGuardUart.py` が USART2 のソケット端末につなぎ、iot-common-spec v0.2.1（submodule）の `FrameReader`・`decode_frame`・`encode_frame` で復号・符号化する。これらは標準ライブラリだけに依存するので、Renode のイメージ（Python 3.10.12）にインストールせず submodule の src を読み込む。
+フレームはバイナリなので、`tests/renode/ThermalGuardUart.py` が USART2 のソケット端末につなぎ、iot-common-spec v0.2.4（submodule）の `FrameReader`・`decode_frame`・`encode_frame` で復号・符号化する。これらは標準ライブラリだけに依存するので、Renode のイメージ（Python 3.10.12）にインストールせず submodule の src を読み込む。
 
 **ウォッチドッグのテストの変数**：`g_renode_hang`（`bsp/stm32f4/main_stm32f4.c`）は `RENODE_TEST_HOOKS=1`（target-renode だけ、CMake の `TG_RENODE_TEST_HOOKS`）のときだけある。モニターの `sysbus GetSymbolAddress "g_renode_hang"` で番地を引いて書く。.bss なのでリセットで 0 に戻る。
 
 ### 契約テストを Renode で（#56）
 
-- `iotspec-contract --role mcu-c-01 --target-cmd "tools/renode-contract.sh {uart}"` で7チェックすべてを流す（`--target-cmd` で起動するので `boot_order` も省略されない）
+- `iotspec-contract --role mcu-c-01 --target-cmd "tools/renode-contract.sh {uart}"` で11チェックすべてを流す（P8 で v0.2.4。リセット要因はいつも power_on なので、`boot_reset_reason` は from 1 で合格する）（`--target-cmd` で起動するので `boot_order` も省略されない）
 - USART2 を TCP のソケット端末に出し、`tools/renode_uart_relay.py` が契約テストの pty とつなぐ（Renode はコンテナの中なので pty を外に出さない）。ソケット端末はつながっていない間の出力を捨てるので、Renode は start せずに待たせ、モニターに機械の名前のプロンプトが出てから USART2 につなぎ、モニター（telnet、行末は CR LF）に start を送る
 - 温度は 25℃ の生値を与え続ける（契約テストは NORMAL を前提にする）
 - **速い設定は契約テストのときだけ**：TIM3 を 1MHz（Renode では PWM の波形を見ないので CCR の値には影響しない）、時間の刻み（global quantum）1ms、PerformanceInMips 10
@@ -96,7 +96,7 @@ TIM3（PWM 25kHz）の周期ごとの出来事が重く、MIPS を下げるだ�
 | TIM2 → ADC → DMA（循環・半分転送） | 動く（ADC の開始は TIM2 の割り込みからのソフトウェア開始、DMA は足したモデル） | 実機の TRGO の経路は確かめていない |
 | 温度の変換・フィルタ・状態遷移 | 動く | ADC の値は `FeedSample` で与える |
 | TIM3 の PWM | CCR の値まで | 周波数・duty の波形は確かめていない |
-| USART2 の送受信 | 動く（契約テスト7チェック） | ボーレートの誤差・ORE は確かめていない |
+| USART2 の送受信 | 動く（契約テスト11チェック） | ボーレートの誤差・ORE は確かめていない |
 | IWDG | 動く（ループを止めるとリセット） | LSI の個体差（340〜940ms）は確かめていない |
 | `.noinit` | リセットをまたいで残る | — |
 | RCC_CSR（リセット要因） | **固定値**（いつも 0x0E000000＝POR・PIN・BOR） | リセット要因はいつも power_on、回数は 0。判定はホストの単体テスト（`test_reset_decode`） |
