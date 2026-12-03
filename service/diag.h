@@ -4,7 +4,7 @@
  *
  * カウンタは発生元のモジュール（link・command_handler・temp_sensor・scheduler）が `sat_inc_u16` で飽和させて持ち、
  * diag_collect() がそれを1つの構造体に写す。どのカウンタも一周させない。
- * 送り出す手段は CR-1（GET_DIAG の応答）が決まるまでなく、ホスト版のログとデバッガで読む。
+ * GET_DIAG には diag_make() で DIAG フレームにして返す（共通仕様 v0.2.2 #37、open-questions #57〜#59）。
  */
 #ifndef SERVICE_DIAG_H
 #define SERVICE_DIAG_H
@@ -32,6 +32,7 @@ typedef struct {
     uint16_t temp_clamped; /**< 範囲外で丸めた件数 */
     uint16_t temp_rejected; /**< 変化率で棄却した件数 */
     uint32_t max_loop_cycles; /**< ループ1周の実行時間の最大（cycles） */
+    uint16_t max_loop_us; /**< max_loop_cycles を µs に換算した値（0xFFFF で飽和、#58） */
     uint32_t max_task_cycles[DIAG_TASK_COUNT]; /**< sense, control, link, ui, report, health の順 */
     uint16_t overruns; /**< オーバーランの件数 */
     uint16_t uart_ring_dropped; /**< 受信リングが満杯で捨てたバイト数（bsp、rx_overflow とは別。#45） */
@@ -50,6 +51,7 @@ typedef struct {
     uint16_t temp_clamped; /**< 範囲外で丸めた件数 */
     uint16_t temp_rejected; /**< 変化率で棄却した件数 */
     bsp_diag_t bsp; /**< bsp の診断値（bsp_diag_port_t で読んだもの） */
+    uint32_t cycles_per_us; /**< cycles の 1µs あたりの数（tick_port_t）。0 なら max_loop_us は 0xFFFF */
 } diag_sources_t;
 
 /**
@@ -58,6 +60,14 @@ typedef struct {
  * @param src 集める元
  */
 void diag_collect(diag_t *out, const diag_sources_t *src);
+
+/**
+ * @brief 診断値から DIAG の中身を作る（open-questions #57〜#59）。
+ * @param d         診断値
+ * @param uptime_ms 送る時点の uptime
+ * @param out       DIAG の中身
+ */
+void diag_make(const diag_t *d, uint32_t uptime_ms, link_diag_t *out);
 
 /**
  * @brief 再起動したあとのリセット回数（0xFFFF で止める）。

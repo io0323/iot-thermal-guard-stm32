@@ -95,4 +95,9 @@ static uint32_t tick_cycles(void)
     return DWT->CYCCNT;
 }
 
-const tick_port_t g_bsp_tick = {tick_now_ms, tick_cycles};
+static uint32_t tick_cycles_per_us(void)
+{
+    return SystemCoreClock / 1000000U; /* 84MHz なら 84 */
+}
+
+const tick_port_t g_bsp_tick = {tick_now_ms, tick_cycles, tick_cycles_per_us};

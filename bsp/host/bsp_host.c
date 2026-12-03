@@ -52,6 +52,11 @@ static uint32_t host_cycles(void)
     return (uint32_t)mono_ns(); /* ns。差だけを使う */
 }
 
+static uint32_t host_cycles_per_us(void)
+{
+    return 1000u; /* cycles() は ns */
+}
+
 /* シナリオの時刻（再起動をまたいで続く。#35） */
 static uint32_t scenario_now(void)
 {
@@ -129,7 +134,8 @@ static void host_wdt_refresh(void)
 }
 
 /* ---- reset ---- */
-static reset_reason_t host_reset_reason(void)
+/* MCU_C_01_RESET_REASON を読む。なければ power_on。7つの名前のどれでもなければ false（#60） */
+static bool env_reset_reason(reset_reason_t *out)
 {
     static const struct {
         const char *name;
@@ -141,14 +147,29 @@ static reset_reason_t host_reset_reason(void)
     };
     const char *env = getenv("MCU_C_01_RESET_REASON");
     if (env == NULL) {
-        return RESET_POWER_ON;
+        *out = RESET_POWER_ON;
+        return true;
     }
     for (size_t i = 0; i < sizeof map / sizeof map[0]; i++) {
         if (strcmp(env, map[i].name) == 0) {
-            return map[i].r;
+            *out = map[i].r;
+            return true;
         }
     }
-    return RESET_UNKNOWN;
+    return false;
+}
+
+bool bsp_host_reset_reason_valid(void)
+{
+    reset_reason_t r;
+    return env_reset_reason(&r);
+}
+
+static reset_reason_t host_reset_reason(void)
+{
+    reset_reason_t r = RESET_UNKNOWN; /* 起動時に bsp_host_reset_reason_valid で確かめてある */
+    (void)env_reset_reason(&r);
+    return r;
 }
 
 static uint32_t env_u32(const char *name)
@@ -190,7 +211,7 @@ static size_t host_gather(uint8_t *buf, size_t cap)
     return n;
 }
 
-static const tick_port_t s_tick = {host_now_ms, host_cycles};
+static const tick_port_t s_tick = {host_now_ms, host_cycles, host_cycles_per_us};
 static const adc_port_t s_adc = {host_take_sample, host_adc_restart};
 static const pwm_port_t s_pwm = {host_set_duty};
 static const gpio_port_t s_gpio = {host_set_led, host_set_buzzer, host_button};

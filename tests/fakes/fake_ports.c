@@ -15,6 +15,11 @@ static uint32_t f_cycles(void)
     return g_fake.cycles;
 }
 
+static uint32_t f_cycles_per_us(void)
+{
+    return g_fake.cycles_per_us;
+}
+
 static bool f_take(uint16_t *raw)
 {
     if (!g_fake.adc_ready) {
@@ -97,7 +102,7 @@ static size_t f_gather(uint8_t *buf, size_t cap)
     return n;
 }
 
-static const tick_port_t s_tick = {f_now, f_cycles};
+static const tick_port_t s_tick = {f_now, f_cycles, f_cycles_per_us};
 static const adc_port_t s_adc = {f_take, f_restart};
 static const pwm_port_t s_pwm = {f_pwm};
 static const gpio_port_t s_gpio = {f_led, f_buzzer, f_button};
@@ -116,6 +121,7 @@ void fake_ports_init(ports_t *out)
 {
     memset(&g_fake, 0, sizeof g_fake);
     g_fake.cycles_step = 1u;
+    g_fake.cycles_per_us = 1u;
     g_fake.adc_ready = true;
     g_fake.adc_raw = 2048u;
     g_fake.pwm_pm = 1000u;
