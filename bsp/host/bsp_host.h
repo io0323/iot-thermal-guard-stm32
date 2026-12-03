@@ -22,6 +22,12 @@ typedef enum { HOST_IO_OK, HOST_IO_EOF, HOST_IO_ERROR } host_io_t;
 bool bsp_host_open_uart(const char *path);
 
 /**
+ * @brief 環境変数 MCU_C_01_RESET_REASON が、なし、または7つの名前のどれかか（open-questions #60）。
+ * @return 正しければ true
+ */
+bool bsp_host_reset_reason_valid(void);
+
+/**
  * @brief ADC に渡す生値を温度から決める（ntc_model_raw、open-questions #20）。
  * @param temp_c 温度（℃）
  */

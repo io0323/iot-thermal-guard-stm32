@@ -123,7 +123,7 @@ static void no_arg_op(cmd_handler_t *h, const link_cmd_t *c, cmd_result_t *out)
     } else if (c->op == (uint8_t)OP_GET_STATUS) {
         out->send_state = true;
     } else {
-        /* GET_DIAG：ACK(done) だけ（CR-1 待ち） */
+        out->send_diag = true; /* GET_DIAG：DIAG → ACK(done)（共通仕様 v0.2.2 #37） */
     }
 }
 
@@ -151,6 +151,7 @@ void cmd_handle(cmd_handler_t *h, const link_cmd_t *cmd, uint32_t now_ms, const 
 {
     out->has_ack = false;
     out->send_state = false;
+    out->send_diag = false;
     out->output_changed = false;
     out->ack = (link_ack_t){.cmd_ref = cmd->cmd_ref, .status = (uint8_t)ACK_DONE, .reason = (uint8_t)REASON_NONE};
 
@@ -160,7 +161,7 @@ void cmd_handle(cmd_handler_t *h, const link_cmd_t *cmd, uint32_t now_ms, const 
         return;
     }
     out->has_ack = true;
-    /* ② 重複：前回と同じ ACK。GET_STATUS は STATE を送り直す（読み出しで副作用がない、#13） */
+    /* ② 重複：前回と同じ ACK。GET_STATUS は STATE、GET_DIAG は DIAG を送り直す（読み出しで副作用がない、#13） */
     const cmd_cache_entry_t *hit = cache_find(h, cmd->cmd_ref);
     if (hit != NULL) {
         sat_inc_u16(&h->cmd_duplicates);
@@ -169,6 +170,7 @@ void cmd_handle(cmd_handler_t *h, const link_cmd_t *cmd, uint32_t now_ms, const 
         out->ack.limited = hit->limited;
         out->ack.applied = hit->applied;
         out->send_state = ((hit->op == (uint8_t)OP_GET_STATUS) && (hit->status == (uint8_t)ACK_DONE));
+        out->send_diag = ((hit->op == (uint8_t)OP_GET_DIAG) && (hit->status == (uint8_t)ACK_DONE));
         return;
     }
     /* ③ 検証と実行 → ④ キャッシュ */

@@ -1,6 +1,7 @@
 /*
  * main/firmware.c の配線をフェイクのポートで確かめる（契約テストが見る挙動を手元で先に確かめる）。
- * 起動の順序、INIT 中の扱い、周期送信の位相、GET_STATUS、手動指定とリース、上位断・復帰。
+ * 起動の順序、INIT 中の扱い、周期送信の位相、GET_STATUS、手動指定とリース、上位断・復帰、
+ * BOOT のリセット要因、GET_DIAG、INTERLOCK（P8）。
  */
 #include <string.h>
 
@@ -133,7 +134,7 @@ static void test_boot_order_state_boot_state_changed(void)
     TEST_ASSERT_EQUAL_size_t(3, s_nframes);
     TEST_ASSERT_EQUAL_UINT8(FRAME_STATE, s_frames[0].type);
     TEST_ASSERT_EQUAL_UINT16(0, s_frames[0].seq);
-    TEST_ASSERT_EQUAL_HEX16(0x0001, s_frames[0].u.state.fw_version);
+    TEST_ASSERT_EQUAL_HEX16(0x0002, s_frames[0].u.state.fw_version);
     const uint8_t e[4] = {0x12, 0x34, 0x56, 0x78};
     TEST_ASSERT_EQUAL_HEX32(crc32_ieee(e, 4), s_frames[0].u.state.boot_id);
     TEST_ASSERT_EQUAL_UINT16(1000, s_frames[0].u.state.period_ms);
@@ -141,7 +142,7 @@ static void test_boot_order_state_boot_state_changed(void)
     TEST_ASSERT_EQUAL_UINT8(FRAME_EVENT, s_frames[1].type);
     TEST_ASSERT_EQUAL_UINT8(1, s_frames[1].u.event.code); /* BOOT */
     TEST_ASSERT_EQUAL_UINT8(0, s_frames[1].u.event.severity);
-    TEST_ASSERT_EQUAL_UINT8(0, s_frames[1].u.event.from);
+    TEST_ASSERT_EQUAL_UINT8(RESET_POWER_ON, s_frames[1].u.event.from); /* reset_reason（v0.2.2 #38） */
     TEST_ASSERT_EQUAL_UINT8(0, s_frames[1].u.event.to);
     TEST_ASSERT_EQUAL_INT16(2500, s_frames[1].u.event.temp_c100);
     TEST_ASSERT_EQUAL_UINT16(0, s_frames[1].seq);
@@ -352,6 +353,218 @@ static void test_bsp_diag_kept_separate(void)
     TEST_ASSERT_EQUAL_UINT16(0U, d.rx_overflow);
 }
 
+/* ---- P8 ---- */
+
+static void restart(reset_reason_t r, uint16_t count)
+{
+    setUp();
+    g_fake.reset_reason = r;
+    g_fake.reset_count = count;
+    firmware_init(&P, NULL); /* リセット要因は起動時に1回だけ読む */
+}
+
+static void test_boot_from_is_reset_reason(void)
+{
+    for (int r = (int)RESET_UNKNOWN; r <= (int)RESET_LOW_POWER; r++) {
+        restart((reset_reason_t)r, 1u);
+        run_until(1150u);
+        TEST_ASSERT_EQUAL_UINT8(1, s_frames[1].u.event.code);
+        TEST_ASSERT_EQUAL_UINT8(0, s_frames[1].u.event.severity);
+        TEST_ASSERT_EQUAL_UINT8(r, s_frames[1].u.event.from);
+        TEST_ASSERT_EQUAL_UINT8(0, s_frames[1].u.event.to);
+    }
+}
+
+static void test_get_diag_diag_then_ack(void)
+{
+    restart(RESET_WATCHDOG, 7u);
+    boot();
+    const uint8_t junk[] = {0x05, 0x11, 0x00, 0x00}; /* COBS 1件・長さ 1件 */
+    fake_uart_feed(junk, sizeof junk);
+    run_until(1500u);
+    size_t since = s_nframes;
+    send_cmd(0x50, 0x11, 0, NULL, 0);
+    run_until(1520u);
+    int d = find_from(since, FRAME_DIAG, -1);
+    int ack = find_ack(since, 0x50);
+    TEST_ASSERT_TRUE(d >= 0);
+    TEST_ASSERT_EQUAL_INT(d + 1, ack);
+    TEST_ASSERT_EQUAL_UINT8(1, s_frames[ack].u.ack.status);
+    const link_diag_t *p = &s_frames[d].u.diag;
+    TEST_ASSERT_EQUAL_UINT32(1510u, p->uptime_ms); /* 送る時点の uptime */
+    TEST_ASSERT_EQUAL_UINT8(3, p->reset_reason);
+    TEST_ASSERT_EQUAL_UINT16(7, p->reset_count);
+    TEST_ASSERT_EQUAL_UINT16(2, p->rx_frame_errors);
+    TEST_ASSERT_EQUAL_UINT16(0, p->rx_crc_errors);
+    /* 重複：DIAG を作り直す（uptime が新しい）→ 前回の ACK。seq は DIAG・ACK それぞれの連番 */
+    since = s_nframes;
+    send_cmd(0x50, 0x11, 0, NULL, 0);
+    run_until(1600u);
+    d = find_from(since, FRAME_DIAG, -1);
+    ack = find_ack(since, 0x50);
+    TEST_ASSERT_TRUE(d >= 0);
+    TEST_ASSERT_EQUAL_INT(d + 1, ack);
+    TEST_ASSERT_EQUAL_UINT32(1530u, s_frames[d].u.diag.uptime_ms);
+    TEST_ASSERT_EQUAL_UINT16(1, s_frames[d].seq);
+    TEST_ASSERT_EQUAL_UINT16(1, s_frames[ack].seq);
+    /* 引数のある GET_DIAG は rejected で、DIAG は送らない */
+    since = s_nframes;
+    const uint8_t a[1] = {0};
+    send_cmd(0x51, 0x11, 0, a, 1);
+    run_until(1620u);
+    TEST_ASSERT_EQUAL_INT(-1, find_from(since, FRAME_DIAG, -1));
+    ack = find_ack(since, 0x51);
+    TEST_ASSERT_TRUE(ack >= 0);
+    TEST_ASSERT_EQUAL_UINT8(2, s_frames[ack].u.ack.status);
+}
+
+#define RAW_50C 1191u /* 50℃：WARNING（下限 700‰）。INIT から直接入る */
+
+static void boot_warning(void)
+{
+    g_fake.adc_raw = RAW_50C;
+    boot();
+    send_heartbeat();
+    run_until(1500u);
+    TEST_ASSERT_EQUAL_UINT16(700, g_fake.pwm_pm);
+}
+
+static int count_code(size_t since, int code)
+{
+    int n = 0;
+    for (size_t i = since; i < s_nframes; i++) {
+        if (s_frames[i].type == FRAME_EVENT && s_frames[i].u.event.code == code) {
+            n++;
+        }
+    }
+    return n;
+}
+
+static void expect_interlock(int i, uint8_t code)
+{
+    TEST_ASSERT_TRUE(i >= 0 && i < (int)s_nframes);
+    TEST_ASSERT_EQUAL_UINT8(FRAME_EVENT, s_frames[i].type);
+    TEST_ASSERT_EQUAL_UINT8(code, s_frames[i].u.event.code);
+    TEST_ASSERT_EQUAL_UINT8((code == 9u) ? 1u : 0u, s_frames[i].u.event.severity); /* warning／info */
+    TEST_ASSERT_EQUAL_UINT8(2, s_frames[i].u.event.from); /* WARNING */
+    TEST_ASSERT_EQUAL_UINT8(2, s_frames[i].u.event.to);
+}
+
+/* 引き上げ中にする：ACK の直後に ACTIVE */
+static void raise_by_cmd(uint16_t ref, uint16_t duty, uint16_t ttl)
+{
+    size_t since = s_nframes;
+    send_fan(ref, duty, ttl);
+    run_until(s_now + 10u);
+    int ack = find_ack(since, ref);
+    TEST_ASSERT_TRUE(ack >= 0);
+    TEST_ASSERT_EQUAL_UINT8(1, s_frames[ack].u.ack.limited);
+    expect_interlock(ack + 1, 9u);
+    TEST_ASSERT_EQUAL_INT(1, count_code(since, 9));
+}
+
+static void test_interlock_active_after_ack_released_by_higher_override(void)
+{
+    boot_warning();
+    raise_by_cmd(0x60, 200, 60);
+    size_t since = s_nframes;
+    send_fan(0x60, 200, 60); /* 重複では送らない */
+    send_fan(0x61, 300, 60); /* 引き上げが続く指定への置き換えでも送らない */
+    send_fan(0x62, 1001, 60); /* rejected でも送らない */
+    run_until(s_now + 10u);
+    TEST_ASSERT_EQUAL_INT(0, count_code(since, 9) + count_code(since, 10));
+    since = s_nframes;
+    send_fan(0x63, 700, 60); /* 下限と同じ指定 = 引き上げの終わり */
+    run_until(s_now + 10u);
+    int ack = find_ack(since, 0x63);
+    TEST_ASSERT_TRUE(ack >= 0);
+    TEST_ASSERT_EQUAL_UINT8(0, s_frames[ack].u.ack.limited);
+    expect_interlock(ack + 1, 10u);
+    TEST_ASSERT_EQUAL_INT(1, count_code(since, 10));
+}
+
+static void test_interlock_released_by_clear(void)
+{
+    boot_warning();
+    raise_by_cmd(0x60, 200, 60);
+    size_t since = s_nframes;
+    send_cmd(0x61, 0x02, 0, NULL, 0);
+    run_until(s_now + 10u);
+    int ack = find_ack(since, 0x61);
+    TEST_ASSERT_TRUE(ack >= 0);
+    expect_interlock(ack + 1, 10u); /* ACK の後 */
+    since = s_nframes;
+    send_cmd(0x62, 0x02, 0, NULL, 0); /* もう指定がなければ送らない */
+    run_until(s_now + 10u);
+    TEST_ASSERT_EQUAL_INT(0, count_code(since, 10));
+}
+
+static void test_interlock_released_by_lease_expiry(void)
+{
+    boot_warning();
+    raise_by_cmd(0x60, 200, 2);
+    size_t since = s_nframes;
+    run_until(3509u);
+    TEST_ASSERT_EQUAL_INT(0, count_code(since, 10));
+    run_until(3510u);
+    expect_interlock(find_from(since, FRAME_EVENT, 10), 10u);
+    run_until(5000u);
+    TEST_ASSERT_EQUAL_INT(1, count_code(since, 10));
+}
+
+static void test_interlock_released_after_upstream_lost(void)
+{
+    boot_warning();
+    raise_by_cmd(0x60, 200, 600);
+    size_t since = s_nframes;
+    run_until(12000u);
+    int lost = find_from(since, FRAME_EVENT, 7);
+    TEST_ASSERT_TRUE(lost >= 0);
+    expect_interlock(lost + 1, 10u); /* LOST → RELEASED（#63） */
+    TEST_ASSERT_EQUAL_INT(1, count_code(since, 10));
+    TEST_ASSERT_EQUAL_UINT8(1, s_frames[lost].u.event.severity);
+}
+
+static void long_press(void)
+{
+    g_fake.button = true;
+    run_until(s_now + 3100u);
+    g_fake.button = false;
+    send_heartbeat();
+    run_until(s_now + 100u);
+}
+
+/* 強制全開は INTERLOCK に数えない（#61）。引き上げ中に切り替えても終わったことにしない */
+static void test_interlock_ignores_force_full(void)
+{
+    boot();
+    send_heartbeat();
+    run_until(1500u);
+    send_fan(0x60, 200, 60);
+    run_until(1520u);
+    long_press();
+    TEST_ASSERT_TRUE(firmware_force_full());
+    TEST_ASSERT_EQUAL_UINT16(1000, g_fake.pwm_pm);
+    TEST_ASSERT_EQUAL_INT(0, count_code(0, 9) + count_code(0, 10));
+    size_t since = s_nframes;
+    send_fan(0x61, 300, 60); /* limited にはなるが INTERLOCK は送らない */
+    run_until(s_now + 20u);
+    int ack = find_ack(since, 0x61);
+    TEST_ASSERT_TRUE(ack >= 0);
+    TEST_ASSERT_EQUAL_UINT8(1, s_frames[ack].u.ack.limited);
+    TEST_ASSERT_EQUAL_INT(0, count_code(0, 9) + count_code(0, 10));
+
+    setUp();
+    boot_warning();
+    raise_by_cmd(0x60, 200, 60);
+    since = s_nframes;
+    long_press();
+    TEST_ASSERT_TRUE(firmware_force_full());
+    long_press();
+    TEST_ASSERT_FALSE(firmware_force_full());
+    TEST_ASSERT_EQUAL_INT(0, count_code(since, 9) + count_code(since, 10));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -367,5 +580,12 @@ int main(void)
     RUN_TEST(test_tx_blocked_keeps_frames_and_seq);
     RUN_TEST(test_bad_frames_counted);
     RUN_TEST(test_bsp_diag_kept_separate);
+    RUN_TEST(test_boot_from_is_reset_reason);
+    RUN_TEST(test_get_diag_diag_then_ack);
+    RUN_TEST(test_interlock_active_after_ack_released_by_higher_override);
+    RUN_TEST(test_interlock_released_by_clear);
+    RUN_TEST(test_interlock_released_by_lease_expiry);
+    RUN_TEST(test_interlock_released_after_upstream_lost);
+    RUN_TEST(test_interlock_ignores_force_full);
     return UNITY_END();
 }

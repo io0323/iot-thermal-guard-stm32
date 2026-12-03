@@ -14,9 +14,9 @@ P1〜P7 では実機を使わず、ホスト版・単体テスト・仮想時間
 | テスター、可変抵抗または抵抗の箱 | HW-01、HW-03、HW-05 |
 | 温度の基準（基準温度計、恒温槽または温度の安定した水） | HW-03 |
 | デバッガ（ST-LINK＋GDB。OpenOCD または STM32CubeProgrammer） | HW-07、HW-09、HW-10、HW-12 |
-| PC（iot-common-spec v0.2.1 の iotspec-contract） | HW-11 |
+| PC（iot-common-spec v0.2.4 の iotspec-contract） | HW-11 |
 
-診断値（FR-13）は UART で返すフレームがない（共通仕様 CR-1、open-questions #1）。実機ではデバッガで `firmware_diag()` が集める値（`diag_t`、`service/diag.h`）を読む。
+診断値（FR-13）のうち DIAG に入る項目は、GET_DIAG で読める（共通仕様 v0.2.2 #37、[HW-16](#hw-16)）。ほかの項目は、実機ではデバッガで `firmware_diag()` が集める値（`diag_t`、`service/diag.h`）を読む。
 
 ---
 
@@ -149,7 +149,7 @@ P1〜P7 では実機を使わず、ホスト版・単体テスト・仮想時間
   | デバッガから SYSRESETREQ（`monitor reset` など、ソフトウェアのリセットになるもの） | software |
 
 - **合格の基準**：4つとも期待どおり。電源投入で PORRSTF・BORRSTF・PINRSTF がそろって立つこと（#51 の前提）も RCC_CSR の値で確かめる
-- **関係する書類**：FR-12、ADR-0005（リセット要因）、open-questions #2（CR-2：リセット要因を UART で送る欄がない、**未決**）・#51
+- **関係する書類**：FR-12、ADR-0005（リセット要因）、open-questions #2（BOOT の from で送る。共通仕様 v0.2.2 #38）・#51
 
 <a id="hw-10"></a>
 
@@ -165,28 +165,28 @@ P1〜P7 では実機を使わず、ホスト版・単体テスト・仮想時間
 
 ## HW-11 実機での契約テスト（UART）
 
-- **何を**：iot-common-spec v0.2.1 の契約テストの7チェックを、実機の USART2（ST-LINK の仮想 COM）に対して流す。あわせて UART のボーレートの誤差と受信の取りこぼし（ORE）
+- **何を**：iot-common-spec v0.2.4 の契約テストの11チェックを、実機の USART2（ST-LINK の仮想 COM）に対して流す。あわせて UART のボーレートの誤差と受信の取りこぼし（ORE）
 - **機材**：PC、Nucleo-F401RE（仮想 COM）
 - **どう測るか**
 
   ```sh
-  uv tool install "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.1"
+  uv tool install "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.4"
   iotspec-contract --role mcu-c-01 --uart /dev/tty.usbmodemXXXX --junit hw-contract.xml   # Linux なら /dev/ttyACM0 など
   ```
 
-  - `--uart` で既存のシリアルを開くと、契約テストは対象を起動し直せないので、**`boot_order`（起動後の最初のフレームが STATE、次の EVENT が BOOT）は「省略」になる**（iot-common-spec の `docs/contract-tests.md`。`needs_target_control`）。`boot_order` を確かめるには対象を起動し直す必要がある。方法は実機フェーズで決める（例：`--target-cmd` で基板をリセットし、仮想 COM と契約テストの pty を中継するスクリプトを用意する。Renode では `tools/renode-contract.sh` と `tools/renode_uart_relay.py` が同じ役をしている）
+  - `--uart` で既存のシリアルを開くと、契約テストは対象を起動し直せないので、**`boot_order`（起動後の最初のフレームが STATE、次の EVENT が BOOT）と `boot_reset_reason`（BOOT の from・to）は「省略」になる**（iot-common-spec の `docs/contract-tests.md`。`needs_target_control`）。この2つを確かめるには対象を起動し直す必要がある。方法は実機フェーズで決める（例：`--target-cmd` で基板をリセットし、仮想 COM と契約テストの pty を中継するスクリプトを用意する。Renode では `tools/renode-contract.sh` と `tools/renode_uart_relay.py` が同じ役をしている）
   - 契約テストの間、デバッガで `uart_errors`・`uart_ring_dropped`・`rx_crc_errors` を読む
-- **合格の基準**：7チェックすべて合格（`boot_order` は起動し直す方法で）。`uart_errors`・`uart_ring_dropped` が 0
+- **合格の基準**：11チェックすべて合格（`boot_order`・`boot_reset_reason` は起動し直す方法で）。`uart_errors`・`uart_ring_dropped` が 0
 - **関係する書類**：FR-09・FR-10・FR-14、ADR-0006（契約テストを Renode で）、isr-review（ORE）
 
 <a id="hw-12"></a>
 
 ## HW-12 スタックの最大使用量（stack_peak）
 
-- **何を**：起動時に塗ったスタックの残りから求める `stack_peak`（#47、#54）。見積もり（`tools/stack_report.py`）は最悪 1,560 バイト（target-release）、Renode の実行では 1,204 バイトだった
+- **何を**：起動時に塗ったスタックの残りから求める `stack_peak`（#47、#54）。見積もり（`tools/stack_report.py`）は最悪 1,792 バイト（target-release）、Renode の実行では 1,260 バイトだった
 - **機材**：デバッガ
 - **どう測るか**：契約テスト（HW-11）を流したあと、温度を変えて CRITICAL・SENSOR_FAULT を通したあとに、診断値の `stack_peak` を読む
-- **合格の基準**：見積もりの最悪 1,560 バイトを下回り、4,096 バイトに余裕を持って収まる（NFR-04）
+- **合格の基準**：見積もりの最悪 1,792 バイトを下回り、4,096 バイトに余裕を持って収まる（NFR-04）
 - **関係する書類**：NFR-04、ADR-0005（メモリ）、ADR-0006（#54 の経緯）、isr-review
 
 <a id="hw-13"></a>
@@ -229,6 +229,16 @@ P1〜P7 では実機を使わず、ホスト版・単体テスト・仮想時間
 
 あわせて、**target-renode にしかないもの**（`ADC_SOFTWARE_START=1` の TIM2 の ISR、`RENODE_TEST_HOOKS=1` の `g_renode_hang`）は実機のビルド（target-debug・target-release）に入っていないことを、書き込む .elf で確かめる（`tools/isr_report.py` の出力に TIM2_IRQHandler がない、`g_renode_hang` のシンボルがない）。
 
+<a id="hw-16"></a>
+
+## HW-16 DIAG とリセット要因（作品03と一緒に）
+
+- **何を**：GET_DIAG に返る DIAG の値と、BOOT の from のリセット要因。DIAG とリセット要因の実機での確認は、作品03の実機フェーズで一緒に行う
+- **機材**：作品03（iot-control-hub-rpi）の実機、Nucleo-F401RE、デバッガ
+- **どう測るか**：HW-09 の4つのリセットを起こし、そのたびに作品03の履歴に残った BOOT のリセット要因と DIAG を、デバッガで読んだ診断値と比べる
+- **合格の基準**：BOOT の from と DIAG の reset_reason が HW-09 の表と同じ。DIAG の各項目がデバッガの診断値と合う（max_loop_us は max_loop_cycles ÷ 84）
+- **関係する書類**：FR-12・FR-13、共通仕様 v0.2.2 #37・#38、open-questions #57〜#59
+
 ## 実機フェーズで決めること（未決）
 
 | 論点 | open-questions | 関係する項目 |
@@ -236,4 +246,4 @@ P1〜P7 では実機を使わず、ホスト版・単体テスト・仮想時間
 | ファンを2線式にするか4線式にするか | #6 | HW-01 |
 | ピン割り当ての最終版、変換表の実測での置き換え、しきい値を Flash に保持するか | #7 | HW-01、HW-03 |
 | 計測用のビルドで使う空いているピン | #7（ピン割り当て）の中で決める | HW-04〜08 |
-| `boot_order` を実機で確かめる方法（対象を起動し直す手段） | — | HW-11 |
+| `boot_order`・`boot_reset_reason` を実機で確かめる方法（対象を起動し直す手段） | — | HW-11 |

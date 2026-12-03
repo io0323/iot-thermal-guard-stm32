@@ -12,8 +12,9 @@ import struct
 import sys
 from pathlib import Path
 
-TYPE_CODES = {"TELEMETRY": 0x01, "EVENT": 0x02, "HEARTBEAT": 0x03, "STATE": 0x04, "CMD": 0x10, "ACK": 0x11}
-KNOWN_DISCARDED = {None, "awaiting_state", "crc_mismatch"}
+TYPE_CODES = {"TELEMETRY": 0x01, "EVENT": 0x02, "HEARTBEAT": 0x03, "STATE": 0x04, "DIAG": 0x05, "CMD": 0x10, "ACK": 0x11}
+# not_converted は「MQTT に変換しない」フレーム（DIAG と GET_DIAG の ACK、v0.2.2 #37）。UART の符号化・復号は照合する
+KNOWN_DISCARDED = {None, "awaiting_state", "crc_mismatch", "not_converted"}
 
 
 def cmd_args(frame: dict) -> bytes:
@@ -58,6 +59,13 @@ def frame_init(frame: dict) -> str:
         body = (
             f".u.state = {{.fw_version = {frame['fw_version']}u, .boot_id = {frame['boot_id']}u, "
             f".period_ms = {frame['period_ms']}u}}"
+        )
+    elif t == "DIAG":
+        body = (
+            f".u.diag = {{.uptime_ms = {frame['uptime_ms']}u, .reset_reason = {frame['reset_reason']}u, "
+            f".reset_count = {frame['reset_count']}u, .rx_crc_errors = {frame['rx_crc_errors']}u, "
+            f".rx_frame_errors = {frame['rx_frame_errors']}u, .max_loop_us = {frame['max_loop_us']}u, "
+            f".overruns = {frame['overruns']}u}}"
         )
     elif t == "CMD":
         args = cmd_args(frame)
@@ -106,6 +114,7 @@ def main() -> int:
             "    {"
             f'.name = "{path.stem}", .from_device = {"true" if direction == "01->03" else "false"}, '
             f'.crc_mismatch = {"true" if discarded == "crc_mismatch" else "false"}, '
+            f'.not_converted = {"true" if discarded == "not_converted" else "false"}, '
             f".frame = {frame_init(g['frame'])}, "
             f".bytes = golden_bytes_{i:02d}, .len = sizeof golden_bytes_{i:02d}"
             "},"
@@ -127,6 +136,7 @@ def main() -> int:
             "    const char *name;",
             "    bool from_device;  /* 01->03 */",
             "    bool crc_mismatch; /* expected.discarded が crc_mismatch（わざと壊したフレーム） */",
+            "    bool not_converted; /* expected.discarded が not_converted（MQTT に変換しないだけで、フレームは正しい） */",
             "    link_frame_t frame;",
             "    const uint8_t *bytes; /* 符号化済み（末尾の 0x00 を含む） */",
             "    size_t len;",

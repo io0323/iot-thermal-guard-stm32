@@ -15,6 +15,7 @@
 typedef struct {
     uint32_t (*now_ms)(void); /**< 起動からのミリ秒（u32、約49.7日で一周） */
     uint32_t (*cycles)(void); /**< サイクル数（実機は DWT、ホストはナノ秒。差だけを使う） */
+    uint32_t (*cycles_per_us)(void); /**< cycles の 1µs あたりの数（実機は 84、ホストは 1000。0 は返さない） */
 } tick_port_t;
 
 /** ADC。100ms ごとに1値。take_sample は新しい値があれば true。 */
@@ -49,7 +50,7 @@ typedef struct {
     void (*refresh)(void); /**< ウォッチドッグをリフレッシュする */
 } wdt_port_t;
 
-/** リセット要因。CR-2 の値と同じ順。 */
+/** リセット要因。値は共通仕様 v0.2.2 #38 の reset_reason と同じ（BOOT の from と DIAG でそのまま送る）。 */
 typedef enum {
     RESET_UNKNOWN,
     RESET_POWER_ON,

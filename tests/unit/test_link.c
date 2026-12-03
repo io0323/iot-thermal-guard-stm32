@@ -133,7 +133,7 @@ static void test_max_frame_is_18_bytes(void)
 static void test_encode_rejects_bad_input(void)
 {
     uint8_t enc[LINK_ENCODED_MAX];
-    link_frame_t bad = {.type = 0x05};
+    link_frame_t bad = {.type = 0x06};
     TEST_ASSERT_EQUAL_size_t(0, link_frame_encode(&bad, enc, sizeof enc));
     link_frame_t t = telemetry(1);
     TEST_ASSERT_EQUAL_size_t(0, link_frame_encode(&t, enc, 5)); /* 出力先が足りない */
@@ -201,7 +201,7 @@ static void test_decode_unknown_type(void)
 {
     const uint8_t p[] = {1, 2, 3, 4};
     uint8_t enc[32];
-    size_t n = build(0x05, 4, p, 4, 0, enc, sizeof enc);
+    size_t n = build(0x06, 4, p, 4, 0, enc, sizeof enc);
     link_frame_t f;
     TEST_ASSERT_EQUAL(LINK_RX_UNEXPECTED_TYPE, link_frame_decode(enc, n - 1u, &f));
 }
@@ -440,6 +440,47 @@ static void test_full_queue_without_periodic_drops_new(void)
     TEST_ASSERT_EQUAL_UINT16(2, L.cnt.tx_dropped);
 }
 
+/* DIAG は STATE・EVENT・ACK と同じく押し出して入る（#64）。seq は DIAG だけの連番 */
+static void test_diag_pushes_out_periodic_and_has_own_seq(void)
+{
+    link_frame_t d = {.type = FRAME_DIAG};
+    d.u.diag = (link_diag_t){.uptime_ms = 5u, .reset_reason = 3u, .reset_count = 1u, .rx_crc_errors = 2u,
+                             .rx_frame_errors = 3u, .max_loop_us = 4u, .overruns = 6u};
+    for (uint32_t i = 0; i < 16u; i++) {
+        link_frame_t t = telemetry(i);
+        TEST_ASSERT_TRUE(link_send(&L, &t));
+    }
+    TEST_ASSERT_TRUE(link_send(&L, &d));
+    TEST_ASSERT_TRUE(link_send(&L, &d));
+    TEST_ASSERT_EQUAL_UINT16(2, L.cnt.tx_dropped);
+    uint8_t types[16];
+    uint16_t seqs[16];
+    TEST_ASSERT_EQUAL_size_t(16, drain(types, seqs, 16));
+    TEST_ASSERT_EQUAL_UINT8(FRAME_DIAG, types[14]);
+    TEST_ASSERT_EQUAL_UINT16(0, seqs[14]);
+    TEST_ASSERT_EQUAL_UINT8(FRAME_DIAG, types[15]);
+    TEST_ASSERT_EQUAL_UINT16(1, seqs[15]);
+
+    link_frame_t e = event(3);
+    for (int i = 0; i < 16; i++) {
+        TEST_ASSERT_TRUE(link_send(&L, &e));
+    }
+    TEST_ASSERT_FALSE(link_send(&L, &d)); /* 押し出せるものがなければ捨てる */
+}
+
+static void test_diag_length_is_15(void)
+{
+    uint8_t payload[16] = {0};
+    uint8_t enc[LINK_ENCODED_MAX];
+    link_frame_t f;
+    size_t n = link_encode_raw(FRAME_DIAG, 0u, payload, 15u, enc, sizeof enc);
+    TEST_ASSERT_EQUAL(LINK_RX_OK, link_frame_decode(enc, n - 1u, &f));
+    n = link_encode_raw(FRAME_DIAG, 0u, payload, 14u, enc, sizeof enc);
+    TEST_ASSERT_EQUAL(LINK_RX_LENGTH_MISMATCH, link_frame_decode(enc, n - 1u, &f));
+    n = link_encode_raw(FRAME_DIAG, 0u, payload, 16u, enc, sizeof enc);
+    TEST_ASSERT_EQUAL(LINK_RX_LENGTH_MISMATCH, link_frame_decode(enc, n - 1u, &f));
+}
+
 static void test_dropped_frames_leave_no_seq_gap(void)
 {
     link_frame_t t = telemetry(1);
@@ -495,6 +536,8 @@ int main(void)
     RUN_TEST(test_full_queue_drops_periodic);
     RUN_TEST(test_full_queue_pushes_out_oldest_periodic);
     RUN_TEST(test_full_queue_without_periodic_drops_new);
+    RUN_TEST(test_diag_pushes_out_periodic_and_has_own_seq);
+    RUN_TEST(test_diag_length_is_15);
     RUN_TEST(test_dropped_frames_leave_no_seq_gap);
     RUN_TEST(test_send_rejects_cmd);
     return UNITY_END();

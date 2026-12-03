@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## v0.2.0（P8：共通仕様 v0.2.4 への追従）
+
+`fw_version` は `0x0002`（"0.2"、open-questions #62）。実機では確かめていない。
+
+- iot-common-spec を v0.2.1 から v0.2.4 に上げた。ゴールデンは35件、契約テストは11チェック
+- GET_DIAG に DIAG（種別 0x05）→ ACK（done）の順で返す（共通仕様 v0.2.2 #37）
+- BOOT の EVENT の from にリセット要因を入れる（#38）
+- 手動指定を状態の下限で引き上げ始めたら INTERLOCK_ACTIVE、終わったら INTERLOCK_RELEASED を送る（#39・#42）
+- ttl_s の範囲・expired（#40）、状態遷移と EVENT の表（#41）、rejected の applied（#44）は、これまでの実装のままで合う
+- ホスト版：`MCU_C_01_RESET_REASON` が7つの名前のどれでもなければ終了コード 2
+
 ## v0.1.0（2026-11-21）
 
 最初の版。ファームウェアが STATE で送る `fw_version` は `0x0001`（上位バイト＝メジャー 0、下位バイト＝マイナー 1、つまり "0.1"。`config/version.h`、open-questions #8）で、この版に当たる。タグとリリースは io が作る。

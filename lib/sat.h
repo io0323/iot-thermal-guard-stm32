@@ -18,4 +18,16 @@ static inline void sat_inc_u16(uint16_t *c)
     }
 }
 
+/**
+ * @brief u16 を 0xFFFF で止めて足す。
+ * @param a 値
+ * @param b 値
+ * @return a + b（0xFFFF で飽和）
+ */
+static inline uint16_t sat_add_u16(uint16_t a, uint16_t b)
+{
+    uint32_t sum = (uint32_t)a + (uint32_t)b;
+    return (sum > UINT16_MAX) ? (uint16_t)UINT16_MAX : (uint16_t)sum;
+}
+
 #endif /* LIB_SAT_H */

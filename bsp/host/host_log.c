@@ -56,6 +56,13 @@ static void put_fields(const link_frame_t *f)
         fprintf(s_out, "{\"fw_version\":%u,\"boot_id\":\"%08" PRIx32 "\",\"period_ms\":%u}", f->u.state.fw_version,
                 f->u.state.boot_id, f->u.state.period_ms);
         break;
+    case FRAME_DIAG:
+        fprintf(s_out,
+                "{\"uptime_ms\":%" PRIu32 ",\"reset_reason\":%u,\"reset_count\":%u,\"rx_crc_errors\":%u,"
+                "\"rx_frame_errors\":%u,\"max_loop_us\":%u,\"overruns\":%u}",
+                f->u.diag.uptime_ms, f->u.diag.reset_reason, f->u.diag.reset_count, f->u.diag.rx_crc_errors,
+                f->u.diag.rx_frame_errors, f->u.diag.max_loop_us, f->u.diag.overruns);
+        break;
     case FRAME_CMD:
         fprintf(s_out, "{\"cmd_ref\":%u,\"op\":%u,\"ttl_s\":%u,\"args\":\"", f->u.cmd.cmd_ref, f->u.cmd.op,
                 f->u.cmd.ttl_s);

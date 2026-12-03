@@ -5,6 +5,7 @@
  *
  * UART_PATH がなければ環境変数 IOTSPEC_UART_PATH。どちらもなければ終了コード 2。
  * SIGTERM・SIGINT、または相手が閉じた（read が 0／EIO）ら、診断値をログに書いて終了コード 0。
+ * 環境変数 MCU_C_01_RESET_REASON が7つの名前のどれでもなければ終了コード 2（open-questions #60）。
  * SIGUSR1 で診断値をログに書く。--scenario は --temp より優先し、不正な CSV は終了コード 2。
  *
  * 疑似ウォッチドッグ（第7章）：最後のリフレッシュから500ms たったら、診断値をログに書いて自分自身を execv() で
@@ -137,6 +138,10 @@ static int open_resources(const options_t *opt)
     if (opt->uart_path == NULL || opt->uart_path[0] == '\0') {
         fputs("mcu_c_01: UART_PATH も IOTSPEC_UART_PATH もない\n", stderr);
         usage();
+        return 2;
+    }
+    if (!bsp_host_reset_reason_valid()) {
+        fputs("mcu_c_01: MCU_C_01_RESET_REASON の値が不正\n", stderr);
         return 2;
     }
     if (opt->scenario_path != NULL) {

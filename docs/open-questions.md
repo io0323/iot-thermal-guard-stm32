@@ -1,6 +1,6 @@
 # 未決の論点（open questions）
 
-仕様（iot-common-spec v0.2.1）や設計書（docs/design/）に書かれていない、または食い違いがあり、判断が必要な点を記録する。
+仕様（iot-common-spec v0.2.4）や設計書（docs/design/）に書かれていない、または食い違いがあり、判断が必要な点を記録する。
 記録したら、その件に関わる作業は判断が出るまで止める。
 
 - 区分：`作品01`／`共通仕様`／`実機フェーズ`
@@ -8,14 +8,14 @@
 
 | # | 論点 | 選択肢 | 推奨 | 区分 | 状態 |
 |---|---|---|---|---|---|
-| 1 | CR-1：GET_DIAG の結果を返すフレームがない | A：DIAG フレーム 0x05 を新設／B：診断値はデバッガでだけ読む | A | 共通仕様 | 未決。暫定：GET_DIAG に ACK(done) だけを返し、DIAG は送らない |
-| 2 | CR-2：リセット要因を UART で伝える欄がない | A：BOOT の from を reset_reason にする／B：DIAG を起動直後に送る | A | 共通仕様 | 未決。暫定：BOOT の from・to は 0、要因は診断値とログに残す |
-| 3 | CR-3：INTERLOCK_ACTIVE／RELEASED の UART コードがない | A：コード 9・10 を追加／B：第6章の発行元から01を外す | A | 共通仕様 | 未決。暫定：送らない（ACK の limited で伝える） |
-| 4 | CR-4：expired を返す条件と ttl_s の範囲 | 01 は expired を返さない、ttl_s は 1〜600、範囲外は invalid_arg | 左のとおり | 共通仕様 | 未決。暫定：推奨どおりに実装 |
-| 5 | CR-5：状態遷移で送る EVENT のコード | 1遷移1件、遷移→コードの表を仕様に入れる | 左のとおり | 共通仕様 | 未決。暫定：設計書 第8章の表で実装 |
+| 1 | CR-1：GET_DIAG の結果を返すフレームがない | A：DIAG フレーム 0x05 を新設／B：診断値はデバッガでだけ読む | A | 共通仕様 | 決定（共通仕様 v0.2.2 #37）。P8 で実装：GET_DIAG に DIAG（0x05）→ ACK(done) の順で返す。重複では DIAG を作り直して送り、前回の ACK を返す（#57〜#59） |
+| 2 | CR-2：リセット要因を UART で伝える欄がない | A：BOOT の from を reset_reason にする／B：DIAG を起動直後に送る | A | 共通仕様 | 決定（共通仕様 v0.2.2 #38）。P8 で実装：BOOT の from に reset_reason、to に 0 を入れる |
+| 3 | CR-3：INTERLOCK_ACTIVE／RELEASED の UART コードがない | A：コード 9・10 を追加／B：第6章の発行元から01を外す | A | 共通仕様 | 決定（共通仕様 v0.2.2 #39・#42）。P8 で実装：手動指定を状態の下限で引き上げ始めたら INTERLOCK_ACTIVE（code 9）、終わったら INTERLOCK_RELEASED（code 10）を送る（#61・#63） |
+| 4 | CR-4：expired を返す条件と ttl_s の範囲 | 01 は expired を返さない、ttl_s は 1〜600、範囲外は invalid_arg | 左のとおり | 共通仕様 | 決定（共通仕様 v0.2.2 #40）。P8 で実装：expired を返さない。SET_FAN_OVERRIDE の ttl_s は 1〜600、範囲外は rejected（invalid_arg） |
+| 5 | CR-5：状態遷移で送る EVENT のコード | 1遷移1件、遷移→コードの表を仕様に入れる | 左のとおり | 共通仕様 | 決定（共通仕様 v0.2.2 #41）。P8 で実装：1遷移1件。app/event_map は共通仕様 第7章「状態遷移とEVENT」の表と一致する |
 | 6 | ファンを2線式にするか4線式にするか（4線式なら回転数でファン故障を検知できる） | A：2線式／B：4線式 | — | 実機フェーズ | 未決 |
 | 7 | ピン割り当ての最終版、変換表の実測での置き換え、しきい値を Flash に保持するか | — | — | 実機フェーズ | 未決 |
-| 8 | STATE の fw_version の値が設計書にない（ゴールデンは 0x0102、代役は 0x0002） | A：0x0001（"0.1"）／B：ゴールデンと同じ 0x0102 | A | 作品01 | 決定（2026-11-21）：0x0001（"0.1"）。`config/version.h` の1か所に置く |
+| 8 | STATE の fw_version の値が設計書にない（ゴールデンは 0x0102、代役は 0x0002） | A：0x0001（"0.1"）／B：ゴールデンと同じ 0x0102 | A | 作品01 | 決定（2026-11-21）：0x0001（"0.1"）。`config/version.h` の1か所に置く。P8 で #62 に置き換え |
 | 9 | 最初の TELEMETRY・HEARTBEAT を INIT を抜けた直後に送るか、1秒後か（第2章「INIT を抜けた時刻を起点に1秒ごと」） | A：抜けた時刻 +1000ms／B：抜けた直後 | A | 作品01 | 決定（2026-11-21）：INIT を抜けた時刻 +1000ms |
 | 10 | BOOT・UPSTREAM_LOST・UPSTREAM_RESTORED の EVENT の temp_c100 が設計書にない | A：その時点の temp_c100／B：0 | A | 作品01 | 決定（2026-11-21）：その時点の temp_c100（センサー故障中なら −32768） |
 | 11 | 第6章の5つの破棄理由に、短すぎるフレームと種別に合わないペイロード長（HEARTBEAT が4以外、CMD が5未満）をどれで数えるか（参照実装は too_short・payload_size と別理由） | A：length_mismatch／B：理由を増やす | A | 作品01 | 決定（2026-11-21）：どちらも length_mismatch。知らない種別と01が受けない種別は unexpected_type |
@@ -64,3 +64,13 @@
 | 54 | P5 の `bsp_stack_paint` が起動で落ちる。GCC が塗りのループを `memset` の呼び出し（末尾呼び出し）に置き換え、`memset` が今の SP より下に積んだ自分の値まで 0xA5 で塗るので、戻り番地が 0xA5A5A5A4 になる（Renode の試行で発見。実機でも同じく落ちる）。直すには、P6 で許された範囲（ADC_SOFTWARE_START とテスト用の変数）の外の bsp/stm32f4 を変える必要がある | A：volatile のポインタで書いて memset への置き換えを止める（試行ではこの形で動かした）／B：塗りを Reset_Handler の前のアセンブリに移す（ベンダーのスタートアップを変えることになる）／C：塗りをやめる（stack_peak は 0 になる） | A | 作品01 | 決定（2026-11-21）：A に加えて、塗る範囲を「スタックの底から、今の SP より 64 バイト下まで」に限る（今使っている領域を塗らないことをコードの形で保証する）。stack_peak の計算が範囲の変更で変わらないことを確かめる。PR に「P5 では実行していなかったので捕まえられず、P6 で Renode が見つけた」経緯を書く |
 | 55 | Renode の `STM32DMA`（1.16.1。v1.17.0・master も同じ）が循環（CIRC）と半分転送（HTIE・HTIF）を持たない。20語の転送のあと全転送の割り込みが1回出て止まるので、温度が ready にならず、INIT の2000ms で SENSOR_FAULT に入る。このままでは renode-test の「温度と CRITICAL」が成り立たず、契約テストの ack・duplicate_cmd_ref も SENSOR_FAULT の下限 1000‰ で落ちる | A：Renode の `STM32DMA` を元に CIRC と半分転送（と TEIF）を足した C# のモデルをこのリポジトリに置き（`renode/peripherals/`、Renode の MIT のライセンスの表示付き）、`.resc` で読み込んで dma2 を置き換える。Renode 本体は変えない（試行で、実行時のコンパイルと dma2 の置き換えができることを確かめた）／B：Renode では温度の経路を確かめない（温度と CRITICAL のテストを外し、契約テストの ack・duplicate_cmd_ref は不合格の理由を ADR-0006 に書く）／C：Renode の上流に直しを出し、取り込まれるまで待つ | A | 作品01 | 決定（2026-11-21）：A。条件：①元にした Renode の版（1.16.1）とファイル、変更した箇所を ADR-0006 に書き、元との差分を小さく保つ ②足したモード（循環・半分転送・全転送）を Robot のテストで直接確かめる（温度のテストとは別に、半分ごとに割り込みが来ることを見る） ③MIT のライセンス表示と出典を、ファイルの先頭と `renode/` の README に残す |
 | 56 | Renode の仮想時間は既定で実時間の約0.11倍（CI も同じ）。契約テストには約0.7〜9倍が要る。Renode には実時間に合わせる設定がない | A：契約テストを流すときだけ、TIM3 の数える速さを 1MHz（ADR-0005 は 84MHz。Renode では PWM の波形を見ず、CCR の値には影響しない）、時間の刻み（global quantum）1ms、PerformanceInMips 10 にする（試行で約1.1倍）。renode-test は仮想時間で判定するので ADR-0005 の値のまま／B：renode-test も含めて同じ設定にする／C：Renode では契約テストを流さない（`--uart` の6チェックの結果を ADR-0006 に書く） | A | 作品01 | 決定（2026-11-21）：A。速い設定は契約テストのときだけ。契約テストの実行時に仮想時間と実時間の比を測ってログに出し、許容範囲（約0.7〜9倍）の外なら契約テストより先に失敗させる。Robot のテストは元の設定のまま |
+| 57 | P8：DIAG の `rx_frame_errors` に入れるもの（共通仕様 v0.2.2 #37 は「COBS・長さ・種別・受信あふれの合計」） | — | — | 作品01 | 決定（2026-12-03）：diag の `rx_cobs_errors + rx_len_errors + rx_unexpected + rx_overflow` の飽和加算。bsp の `uart_ring_dropped`（バイト数）と `uart_errors` は単位や意味が違うので入れない（ホスト版のログには今までどおり出す） |
+| 58 | P8：DIAG の `max_loop_us` の換算 | — | — | 作品01 | 決定（2026-12-03）：`max_loop_cycles` を µs に換算し、0xFFFF で飽和。ターゲットは `cycles ÷ (SystemCoreClock ÷ 1,000,000)`（84MHz なら ÷84）、ホスト版の `cycles()` はナノ秒なので ÷1000。換算の係数は bsp が ports で渡す（app・service に STM32 の値を持ち込まない） |
+| 59 | P8：DIAG のほかの項目 | — | — | 作品01 | 決定（2026-12-03）：`uptime_ms` は送る時点の uptime、`reset_reason`・`reset_count` は起動時に確定した値、`rx_crc_errors` と `overruns` は diag の値（どれも u16 は 0xFFFF で飽和） |
+| 60 | P8：ホスト版のリセット要因 | — | — | 作品01 | 決定（2026-12-03）：今までどおり環境変数 `MCU_C_01_RESET_REASON` で与える。7つの名前（unknown・power_on・pin・watchdog・software・brownout・low_power）をすべて受け付け、それ以外は終了コード 2。README に書く |
+| 61 | P8：INTERLOCK の対象 | — | — | 作品01 | 決定（2026-12-03）：「手動指定（SET_FAN_OVERRIDE）がある間に、状態の下限で出力を引き上げている」ときだけ。長押しの強制全開による引き上げは INTERLOCK に数えない（ローカルの操作で、下限ではないため） |
+| 62 | P8：fw_version | — | — | 作品01 | 決定（2026-12-03）：0x0002（"0.2"）に上げ、CHANGELOG を v0.2.0 とする（#8 の 0x0001 を置き換える） |
+| 63 | P8：上位断で手動指定を解除したときの UPSTREAM_LOST と INTERLOCK_RELEASED の順序。共通仕様 第7章が順序を定めるのは、状態遷移の EVENT と ACK だけ | A：UPSTREAM_LOST → INTERLOCK_RELEASED（代役と同じ。原因が先、結果が後）／B：逆 | A | 作品01 | 未決 |
+| 64 | P8：送信キューが満杯のときの DIAG の扱い。詳細設計書 第6章は TELEMETRY・HEARTBEAT（捨てる）と STATE・EVENT・ACK（押し出して入る）だけを定める | A：STATE・EVENT・ACK と同じく、古い TELEMETRY・HEARTBEAT を押し出して入る（GET_DIAG の応答で、ACK だけが届くのを避ける）／B：TELEMETRY・HEARTBEAT と同じく捨てる | A | 作品01 | 未決 |
+| 65 | P8：設計書の写しに残った古い記述（CR-1〜5 の暫定、v0.2.1、DIAG のないフレームの大きさなど）を直すか | — | — | 作品01 | 決定（2026-12-03）：直す。当時の決定や暫定の記録（基本設計書 第8章の決定事項の表の4、詳細設計書 第11章の最初の登録の文、03-common-spec-cr-v0.2.2.md の表）は消さず、末尾に「（当時の暫定。共通仕様 v0.2.2 で CR-1〜5 が決まり、P8 で追従した）」と書き足す。現在の仕様を述べている箇所は v0.2.2 の内容に書き換える |
+| 66 | P8：引き上げ中に強制全開を切り替えたとき、INTERLOCK を送るか | — | — | 作品01 | 決定（2026-12-03）：送らない。INTERLOCK は「手動指定を状態の下限で引き上げているか」だけを表し、強制全開はその状態を変えないため（`app/cooling_policy.h` の `cooling_interlocked`） |

@@ -467,11 +467,86 @@ static void test_hang_watchdog_reboot(void)
     TEST_ASSERT_EQUAL_UINT32(l->boot[1].boot_id, tx(s)->u.state.boot_id);
     TEST_ASSERT_EQUAL_UINT8(FRAME_EVENT, tx(s + 1)->type);
     TEST_ASSERT_EQUAL_UINT8(EV_BOOT, tx(s + 1)->u.event.code);
+    TEST_ASSERT_EQUAL_UINT8(RESET_WATCHDOG, tx(s + 1)->u.event.from); /* reset_reason（v0.2.2 #38） */
+    TEST_ASSERT_EQUAL_UINT8(0, tx(s + 1)->u.event.to);
     TEST_ASSERT_EQUAL_UINT16(0, tx(s + 1)->seq);
     TEST_ASSERT_TRUE(tx(s + 1)->u.event.uptime_ms < 2000u); /* uptime_ms は 0 から数え直す */
     printf("hang（仮想時間）        : hang 3000 ms → 再起動 %u ms → STATE・BOOT %u ms（reset_reason watchdog、回数 1）\n",
            t_reset, sim_log()->tx[s].t_ms);
     TEST_ASSERT_EQUAL_INT(ST_NORMAL, sim_state());
+}
+
+/* ---- P8：INTERLOCK（遷移の EVENT の後に送る。from・to は遷移後の状態） ---- */
+
+static void send_fan_override(uint16_t ref, uint16_t duty, uint16_t ttl_s)
+{
+    link_frame_t f = {.type = (uint8_t)FRAME_CMD};
+    f.u.cmd = (link_cmd_t){.cmd_ref = ref, .op = 0x01u, .ttl_s = ttl_s, .args_len = 2u};
+    put_u16le(f.u.cmd.args, duty);
+    sim_send(f);
+}
+
+/* 遷移の EVENT の直後（同じ時刻）に INTERLOCK がある */
+static void expect_interlock_after(int transition, uint8_t code, severity_t sev, fsm_state_t st)
+{
+    const link_frame_t *f = tx(transition + 1);
+    TEST_ASSERT_EQUAL_UINT8(FRAME_EVENT, f->type);
+    TEST_ASSERT_EQUAL_UINT8(code, f->u.event.code);
+    TEST_ASSERT_EQUAL_UINT8(sev, f->u.event.severity);
+    TEST_ASSERT_EQUAL_UINT8(st, f->u.event.from);
+    TEST_ASSERT_EQUAL_UINT8(st, f->u.event.to);
+    TEST_ASSERT_EQUAL_UINT32(tx(transition)->u.event.uptime_ms, f->u.event.uptime_ms);
+}
+
+static void test_interlock_warning_up_and_down(void)
+{
+    load("warning_hysteresis.csv");
+    sim_run_until(3000u);
+    send_fan_override(0x70, 300, 600);
+    sim_run_until(65000u);
+    TEST_ASSERT_EQUAL_INT(ST_NORMAL, sim_state());
+    int up = sim_find_tx(0u, FRAME_EVENT, EV_THRESHOLD_EXCEEDED);
+    int down = sim_find_tx(0u, FRAME_EVENT, EV_THRESHOLD_CLEARED);
+    expect_interlock_after(up, EV_INTERLOCK_ACTIVE, SEV_WARNING, ST_WARNING);
+    expect_interlock_after(down, EV_INTERLOCK_RELEASED, SEV_INFO, ST_NORMAL);
+    TEST_ASSERT_EQUAL_size_t(1, sim_count_events(EV_INTERLOCK_ACTIVE));
+    TEST_ASSERT_EQUAL_size_t(1, sim_count_events(EV_INTERLOCK_RELEASED));
+    TEST_ASSERT_EQUAL_UINT16(300, sim_pwm_now()); /* 手動指定に戻る */
+    printf("INTERLOCK              : WARNING %u ms → ACTIVE %u ms、NORMAL %u ms → RELEASED %u ms\n", sim_log()->tx[up].t_ms,
+           sim_log()->tx[up + 1].t_ms, sim_log()->tx[down].t_ms, sim_log()->tx[down + 1].t_ms);
+}
+
+static void test_interlock_not_sent_when_override_meets_floor(void)
+{
+    load("warning_hysteresis.csv");
+    sim_run_until(3000u);
+    send_fan_override(0x70, 700, 600);
+    sim_run_until(65000u);
+    TEST_ASSERT_EQUAL_size_t(1, sim_count_events(EV_THRESHOLD_EXCEEDED));
+    TEST_ASSERT_EQUAL_size_t(0, sim_count_events(EV_INTERLOCK_ACTIVE));
+    TEST_ASSERT_EQUAL_size_t(0, sim_count_events(EV_INTERLOCK_RELEASED));
+}
+
+static void test_interlock_on_sensor_fault(void)
+{
+    load("fault_open.csv");
+    sim_run_until(3000u);
+    send_fan_override(0x70, 800, 600);
+    sim_run_until(10000u);
+    int fault = sim_find_tx(0u, FRAME_EVENT, EV_SENSOR_FAULT);
+    expect_interlock_after(fault, EV_INTERLOCK_ACTIVE, SEV_WARNING, ST_SENSOR_FAULT);
+}
+
+/* WARNING で始まった引き上げは CRITICAL に上がっても続く（送り直さない） */
+static void test_interlock_continues_into_critical(void)
+{
+    load("nfr01_ramp_1cps.csv");
+    sim_run_until(3000u);
+    send_fan_override(0x70, 300, 600);
+    sim_run_until(50000u);
+    TEST_ASSERT_EQUAL_INT(ST_CRITICAL, sim_state());
+    TEST_ASSERT_EQUAL_size_t(1, sim_count_events(EV_INTERLOCK_ACTIVE));
+    TEST_ASSERT_EQUAL_size_t(0, sim_count_events(EV_INTERLOCK_RELEASED));
 }
 
 int main(void)
@@ -495,5 +570,9 @@ int main(void)
     RUN_TEST(test_long_press_toggles_force_full);
     RUN_TEST(test_long_press_neither_silences_nor_acks);
     RUN_TEST(test_hang_watchdog_reboot);
+    RUN_TEST(test_interlock_warning_up_and_down);
+    RUN_TEST(test_interlock_not_sent_when_override_meets_floor);
+    RUN_TEST(test_interlock_on_sensor_fault);
+    RUN_TEST(test_interlock_continues_into_critical);
     return UNITY_END();
 }

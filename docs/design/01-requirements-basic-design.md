@@ -2,7 +2,7 @@
 
 2026-11-21 · @io（原本：Claude Docs「作品01 要件定義・基本設計書」）
 
-**改訂（2026-11-21）：** 共通仕様 v0.2.1（iot-common-spec タグ v0.2.1）に合わせて改訂した。UARTフレームの形・連番・コード値は iot-common-spec の docs/spec.md 第7章と uart/golden/ を正とし、契約テスト iotspec-contract --role mcu-c-01 の合格を受け入れ基準に含める。
+**改訂（2026-11-21）：** 共通仕様 v0.2.1（iot-common-spec タグ v0.2.1）に合わせて改訂した（P8 で v0.2.4 に追従した）。UARTフレームの形・連番・コード値は iot-common-spec の docs/spec.md 第7章と uart/golden/ を正とし、契約テスト iotspec-contract --role mcu-c-01 の合格を受け入れ基準に含める。
 
 ## 1. 概要とスコープ
 
@@ -49,8 +49,8 @@
 | FR-09 | 上位への通知     | UARTフレームで、TELEMETRYとHEARTBEATを1秒ごと、EVENTを状態変化時、STATEを起動直後と60秒ごとに送る。連番（seq）はフレーム種別ごとに持つ                                                                                                                                                                                                                               | Must   |
 | FR-10 | 指令受信         | CMDフレームで、しきい値変更・ファン手動指定・状態問い合わせを受け、必ずACKを返す。安全側を弱める指令は、ファン指定なら状態の下限に丸めて done・limited とし、CRITICAL・SENSOR_FAULT中のしきい値変更は拒否する（第8章）。拒否と失敗のACKには必ず理由（reason）を入れる。直近16件の cmd_ref と同じ指令には、再実行せず前回のACKを返す                                  | Must   |
 | FR-11 | ウォッチドッグ   | 独立ウォッチドッグ（タイムアウト500ms）を使う。全タスクが周期内に生存報告したときだけリフレッシュする                                                                                                                                                                                                                                                                | Must   |
-| FR-12 | 起動時処理       | INIT（最大2秒）の間に boot_id の生成、LED・ブザーの短い自己診断、フィルタの充填とADCの妥当性確認を行う。INITの間はフレームを送らず、指令も処理しない。INITを抜けるときに STATE → BOOTイベントの順に送り（第6章）、ADCが異常ならSENSOR_FAULTから始める。リセット要因はUARTで送る欄がないため（共通仕様の変更案 CR-2）、決まるまでは診断カウンタとホスト版のログに残す | Must   |
-| FR-13 | 診断情報         | 稼働時間、リセット回数、受信CRCエラー数、最大ループ時間を保持する。UARTで返すフレームがないため（変更案 CR-1）、MVPでは GET_DIAG に ACK（done）だけを返し、値はホスト版のログとデバッガで確認する                                                                                                                                                                    | Should |
+| FR-12 | 起動時処理       | INIT（最大2秒）の間に boot_id の生成、LED・ブザーの短い自己診断、フィルタの充填とADCの妥当性確認を行う。INITの間はフレームを送らず、指令も処理しない。INITを抜けるときに STATE → BOOTイベントの順に送り（第6章）、ADCが異常ならSENSOR_FAULTから始める。リセット要因は BOOT の EVENT の from と DIAG の reset_reason で送る（共通仕様 v0.2.2 #38） | Must   |
+| FR-13 | 診断情報         | 稼働時間、リセット回数、受信CRCエラー数、最大ループ時間を保持する。GET_DIAG に DIAG → ACK（done）の順で返す（共通仕様 v0.2.2 #37）                                                                                                                                                                    | Should |
 | FR-14 | 上位断の検知     | 上位のHEARTBEATが10秒途絶えたら手動指定を解除して自律制御に戻り、UPSTREAM_LOSTを送る。HEARTBEATが戻ったらUPSTREAM_RESTORED（code 8）を送る。起動から一度もHEARTBEATを受けていない場合も、起動から10秒でUPSTREAM_LOSTとする（最初のHEARTBEATではRESTOREDを送らない）。3秒の途絶は作品03側の判定で、作品01は何もしない                                                 | Must   |
 
 ## 3. 非機能要件と制約
@@ -177,6 +177,7 @@ ISRとタスクで共有する変数は volatile とし、複数ワードの読�
 | EVENT     | 0x02 | MCU→上位 | uptime_ms:u32, code:u8, severity:u8, from:u8, to:u8, temp_c100:i16 | 状態変化・異常・復旧のとき           |
 | HEARTBEAT | 0x03 | 双方向   | uptime_ms:u32                                                      | 1秒ごと                              |
 | STATE     | 0x04 | MCU→上位 | fw_version:u16, boot_id:u32, period_ms:u16                         | 起動直後の最初のフレームと、60秒ごと |
+| DIAG      | 0x05 | MCU→上位 | uptime_ms:u32, reset_reason:u8, reset_count:u16, rx_crc_errors:u16, rx_frame_errors:u16, max_loop_us:u16, overruns:u16 | GET_DIAG を受けたとき（ACK の前） |
 | CMD       | 0x10 | 上位→MCU | cmd_ref:u16, op:u8, ttl_s:u16, args:可変長                         | —                                    |
 | ACK       | 0x11 | MCU→上位 | cmd_ref:u16, status:u8, reason:u8, limited:u8, applied:u16         | CMDを受けたとき                      |
 
@@ -184,7 +185,7 @@ ISRとタスクで共有する変数は volatile とし、複数ワードの読�
 
 - state の番号：0 INIT、1 NORMAL、2 WARNING、3 CRITICAL、4 SENSOR_FAULT（プロファイル profiles/mcu-c-01.yaml と一致させる）
 
-- EVENT の code：1 BOOT、2 STATE_CHANGED、3 THRESHOLD_EXCEEDED、4 THRESHOLD_CLEARED、5 SENSOR_FAULT、6 SENSOR_RECOVERED、7 UPSTREAM_LOST、8 UPSTREAM_RESTORED。severity：0 info、1 warning、2 critical（復旧コードは info）
+- EVENT の code：1 BOOT、2 STATE_CHANGED、3 THRESHOLD_EXCEEDED、4 THRESHOLD_CLEARED、5 SENSOR_FAULT、6 SENSOR_RECOVERED、7 UPSTREAM_LOST、8 UPSTREAM_RESTORED、9 INTERLOCK_ACTIVE、10 INTERLOCK_RELEASED。severity：0 info、1 warning、2 critical（復旧コードは info）
 
 - fw_version は上位バイト＝メジャー、下位バイト＝マイナー
 
@@ -210,7 +211,7 @@ ACK の値：status は 0 accepted、1 done、2 rejected、3 failed。reason は
 
 1.  STATE（boot_id、fw_version、period_ms）
 
-2.  EVENT BOOT（severity info、リセット要因は診断情報で参照できるようにする）
+2.  EVENT BOOT（severity info、from は reset_reason、to は 0。共通仕様 v0.2.2 #38）
 
 3.  以降、TELEMETRY・HEARTBEAT を周期送信
 
@@ -230,12 +231,12 @@ boot_id は32ビットで、求められるのは「前回の起動と高い確�
 
 - ホスト版は実時間で動く。契約テストはこれを起動し、作品03の役（UART の上位）として HEARTBEAT・CMD を送って判定する
 
-uv tool install "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.1"  
+uv tool install "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.4"  
 iotspec-contract --role mcu-c-01 --target-cmd "./build/host/mcu_c_01 {uart}" --junit contract.xml
 
-- 契約テストのチェック：起動順（STATE → BOOT）、ACK、重複 cmd_ref、UPSTREAM_LOST／RESTORED、符号化の一致、種別ごとの seq、変換後の Schema 適合。作品01の契約テストに MQTT ブローカーは不要
+- 契約テストのチェック：起動順（STATE → BOOT）、BOOT のリセット要因、ACK、GET_DIAG（DIAG → ACK）、ttl_s の範囲、expired を使わないこと、重複 cmd_ref、UPSTREAM_LOST／RESTORED、符号化の一致、種別ごとの seq、変換後の Schema 適合。作品01の契約テストに MQTT ブローカーは不要
 
-- 符号化・復号の単体テストでは、iot-common-spec を v0.2.1 で取り出し（git submodule または CI での checkout）、uart/golden/\*.json の frame を符号化して hex と一致すること、CMD の hex を復号して frame と一致することを確かめる
+- 符号化・復号の単体テストでは、iot-common-spec を v0.2.4 で取り出し（git submodule または CI での checkout）、uart/golden/\*.json の frame を符号化して hex と一致すること、CMD の hex を復号して frame と一致することを確かめる
 
 ## 7. 異常系設計・テスト方針・未決事項
 
@@ -262,7 +263,7 @@ iotspec-contract --role mcu-c-01 --target-cmd "./build/host/mcu_c_01 {uart}" --j
 | 単体                 | lib・service・appの各モジュール | Unity＋CMock（CMake／CTestから実行。Ceedlingは使わない）でポートをモック                                                                                                       | 変換テーブルの境界値、フィルタ、全状態×全入力の遷移、COBS／CRCの往復、指令拒否条件 |
 | 結合（ホスト）       | ファームウェア全体＋bsp_host    | 温度推移のシナリオファイル（CSV）を流し、仮想時間で実行                                                                                                                        | 昇温→警報→冷却→復旧の一連、センサー断線、NFR-01の応答時間                          |
 | 結合（エミュレータ） | STM32向けバイナリ               | Renode＋Robot Framework、UART出力を検証。RenodeのADCは外部トリガー未対応のため、Renode用ビルドだけタイマー割り込みからソフトウェアで変換を開始する（実機とは経路が違うと明記）。RenodeのDMAは循環・半分転送を持たないため、それを足したモデルをリポジトリに持ち起動時に読み込む（Renode本体は変えない、ADR-0006） | 起動・周期送信・指令とACK、ウォッチドッグリセット。P6で確かめた範囲：起動の順序、1秒周期、DMAの循環・半分転送、指令とPWMのレジスタ値、温度上昇でCRITICAL、ウォッチドッグリセット、契約テスト7チェック。確かめていない範囲（実機フェーズ）：ISRの実行時間とジッター、TRGOの経路、PWMの波形、UARTのボーレート誤差、IWDGの時間の個体差、リセット要因（RenodeのRCC_CSRは固定値）、boot_idの雑音 |
-| 契約                 | UARTフレーム                    | iot-common-spec （タグ v0.2.1）のゴールデンフレームで符号化・復号を照合し、CI で iotspec-contract --role mcu-c-01 をホスト版に対して実行する                                   | 作品03との解釈一致                                                                 |
+| 契約                 | UARTフレーム                    | iot-common-spec （タグ v0.2.4）のゴールデンフレームで符号化・復号を照合し、CI で iotspec-contract --role mcu-c-01 をホスト版に対して実行する                                   | 作品03との解釈一致                                                                 |
 | 実機（後日）         | 実機一式                        | ロジックアナライザー、テスター                                                                                                                                                 | NFR-01〜03の実測、リセット中のファン動作                                           |
 
 ### 受け入れ基準（MVP）
@@ -275,7 +276,7 @@ iotspec-contract --role mcu-c-01 --target-cmd "./build/host/mcu_c_01 {uart}" --j
 
 <!-- -->
 
-- [ ] ホスト版に対して iotspec-contract --role mcu-c-01（iot-common-spec v0.2.1）の全チェックが合格し、CI でも実行されている
+- [ ] ホスト版に対して iotspec-contract --role mcu-c-01（iot-common-spec v0.2.4）の全チェックが合格し、CI でも実行されている
 
 - [ ] uart/golden/ の全件で、符号化と復号が一致する単体テストが通る
 
@@ -289,7 +290,7 @@ iotspec-contract --role mcu-c-01 --target-cmd "./build/host/mcu_c_01 {uart}" --j
 
 ## 8. 実装前レビューでの決定事項（2026-11-21）
 
-実装前のレビューで6点を決め、契約テストのコードが前提にしている挙動を要件に加えた。共通仕様で決めるべき5点は変更案 CR-1〜5 として iot-common-spec 側に切り出し、決まるまでは下の暫定対応で進める。詳細は作品01の詳細設計書を正とする。
+実装前のレビューで6点を決め、契約テストのコードが前提にしている挙動を要件に加えた。共通仕様で決めるべき5点は変更案 CR-1〜5 として iot-common-spec 側に切り出し、決まるまでは下の暫定対応で進める（当時の暫定。共通仕様 v0.2.2 で CR-1〜5 が決まり、P8 で追従した）。詳細は作品01の詳細設計書を正とする。
 
 ### 決定事項
 
@@ -298,7 +299,7 @@ iotspec-contract --role mcu-c-01 --target-cmd "./build/host/mcu_c_01 {uart}" --j
 | 1   | WARNING・CRITICAL・SENSOR_FAULT 中のファン指定は拒否せず、状態の下限（70%／100%）に丸めて done・limited=1 を返す。rejected（unsafe）は CRITICAL・SENSOR_FAULT 中の SET_THRESHOLD だけ | FR-10、第5章、第7章 |
 | 2   | ボタンの短押しは1回目で消音、2回目で承認。承認が有効なのは、CRITICAL では温度が crit−hyst 未満、SENSOR_FAULT では正常サンプルが10回続いたあと                                         | FR-08               |
 | 3   | NFR-01 に、しきい値を超えてからファン100%までの上限2.5秒を加える。ホスト版の仮想時間で検証する                                                                                        | NFR-01              |
-| 4   | 共通仕様の穴は CR-1〜5 として切り出す。GET_DIAG は ACK（done）だけ、リセット要因は診断カウンタとホスト版のログに残す                                                                  | FR-12、FR-13        |
+| 4   | 共通仕様の穴は CR-1〜5 として切り出す。GET_DIAG は ACK（done）だけ、リセット要因は診断カウンタとホスト版のログに残す（当時の暫定。共通仕様 v0.2.2 で CR-1〜5 が決まり、P8 で追従した）                                                                  | FR-12、FR-13        |
 | 5   | Ceedling は使わず、CMake＋CTest＋Unity／CMock に一本化する                                                                                                                            | 第7章               |
 | 6   | Renode を主とし Wokwi は使わない。F401 のプラットフォーム定義は自作し、ADC は Renode 用ビルドだけソフトウェア開始で代用する                                                           | 第7章               |
 
@@ -318,7 +319,7 @@ iotspec-contract --role mcu-c-01 --target-cmd "./build/host/mcu_c_01 {uart}" --j
 
 - SIGTERM と UART の EOF を受けたら正常に終了する
 
-### 指令の検証（CR-4 が決まるまでの暫定を含む）
+### 指令の検証（CR-4 は共通仕様 v0.2.2 #40 で確定）
 
 - SET_FAN_OVERRIDE：duty_pm は 0〜1000、ttl_s は 1〜600。範囲外は rejected（invalid_arg）
 
@@ -326,7 +327,7 @@ iotspec-contract --role mcu-c-01 --target-cmd "./build/host/mcu_c_01 {uart}" --j
 
 - 引数の長さが違う指令は rejected（invalid_arg）、知らない op は rejected（unknown_op）。作品01は expired を返さない
 
-### 状態遷移で送る EVENT（CR-5 が決まるまでの暫定）
+### 状態遷移で送る EVENT（共通仕様 v0.2.2 #41 で確定。正は共通仕様 第7章「状態遷移とEVENT」で、INTERLOCK の2行もそちらにある）
 
 1回の遷移で送る EVENT は1件だけとする。from・to には遷移の前後の状態番号を入れる。
 
@@ -338,5 +339,5 @@ iotspec-contract --role mcu-c-01 --target-cmd "./build/host/mcu_c_01 {uart}" --j
 | 任意の状態 → SENSOR_FAULT                              | 5 SENSOR_FAULT                       | critical                                                                 |
 | SENSOR_FAULT → 他の状態（承認後）                      | 6 SENSOR_RECOVERED                   | info                                                                     |
 | INIT → NORMAL・WARNING・CRITICAL                       | 2 STATE_CHANGED                      | 遷移先に従う（NORMAL は info、WARNING は warning、CRITICAL は critical） |
-| 起動（INIT を抜けるとき、STATE の直後）                | 1 BOOT                               | info（from・to は 0）                                                    |
+| 起動（INIT を抜けるとき、STATE の直後）                | 1 BOOT                               | info（from は reset_reason、to は 0。共通仕様 v0.2.2 #38） |
 | 上位断・復帰                                           | 7 UPSTREAM_LOST／8 UPSTREAM_RESTORED | warning／info（from・to は現在の状態）                                   |

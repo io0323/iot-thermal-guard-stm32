@@ -18,6 +18,7 @@ typedef struct {
     uint32_t now_ms;
     uint32_t cycles;
     uint32_t cycles_step; /**< cycles() を呼ぶたびに進める量 */
+    uint32_t cycles_per_us; /**< cycles_per_us() が返す値 */
     uint16_t adc_raw;
     bool adc_ready;
     uint32_t adc_restarts; /**< adc->restart() を呼んだ回数 */

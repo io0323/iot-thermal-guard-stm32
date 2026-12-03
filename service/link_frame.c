@@ -35,6 +35,18 @@ static size_t pack_state(const link_state_t *s, uint8_t *p)
     return LINK_LEN_STATE;
 }
 
+static size_t pack_diag(const link_diag_t *d, uint8_t *p)
+{
+    put_u32le(&p[0], d->uptime_ms);
+    p[4] = d->reset_reason;
+    put_u16le(&p[5], d->reset_count);
+    put_u16le(&p[7], d->rx_crc_errors);
+    put_u16le(&p[9], d->rx_frame_errors);
+    put_u16le(&p[11], d->max_loop_us);
+    put_u16le(&p[13], d->overruns);
+    return LINK_LEN_DIAG;
+}
+
 static size_t pack_ack(const link_ack_t *a, uint8_t *p)
 {
     put_u16le(&p[0], a->cmd_ref);
@@ -45,8 +57,12 @@ static size_t pack_ack(const link_ack_t *a, uint8_t *p)
     return LINK_LEN_ACK;
 }
 
+/* args が長すぎれば 0 */
 static size_t pack_cmd(const link_cmd_t *c, uint8_t *p)
 {
+    if (c->args_len > LINK_CMD_ARGS_MAX) {
+        return 0U;
+    }
     put_u16le(&p[0], c->cmd_ref);
     p[2] = c->op;
     put_u16le(&p[3], c->ttl_s);
@@ -74,10 +90,10 @@ size_t link_payload_pack(const link_frame_t *f, uint8_t *out, size_t cap)
     case FRAME_STATE:
         n = pack_state(&f->u.state, tmp);
         break;
+    case FRAME_DIAG:
+        n = pack_diag(&f->u.diag, tmp);
+        break;
     case FRAME_CMD:
-        if (f->u.cmd.args_len > LINK_CMD_ARGS_MAX) {
-            return 0U;
-        }
         n = pack_cmd(&f->u.cmd, tmp);
         break;
     case FRAME_ACK:
@@ -143,6 +159,7 @@ static bool known_type(uint8_t type, size_t *fixed_len)
         {(uint8_t)FRAME_EVENT, LINK_LEN_EVENT},
         {(uint8_t)FRAME_HEARTBEAT, LINK_LEN_HEARTBEAT},
         {(uint8_t)FRAME_STATE, LINK_LEN_STATE},
+        {(uint8_t)FRAME_DIAG, LINK_LEN_DIAG},
         {(uint8_t)FRAME_CMD, 0U}, /* 可変長 */
         {(uint8_t)FRAME_ACK, LINK_LEN_ACK},
     };
@@ -154,6 +171,17 @@ static bool known_type(uint8_t type, size_t *fixed_len)
         }
     }
     return found;
+}
+
+static void unpack_diag(const uint8_t *p, link_diag_t *d)
+{
+    d->uptime_ms = get_u32le(&p[0]);
+    d->reset_reason = p[4];
+    d->reset_count = get_u16le(&p[5]);
+    d->rx_crc_errors = get_u16le(&p[7]);
+    d->rx_frame_errors = get_u16le(&p[9]);
+    d->max_loop_us = get_u16le(&p[11]);
+    d->overruns = get_u16le(&p[13]);
 }
 
 static void unpack(uint8_t type, const uint8_t *p, size_t len, link_frame_t *out)
@@ -181,6 +209,9 @@ static void unpack(uint8_t type, const uint8_t *p, size_t len, link_frame_t *out
         out->u.state.fw_version = get_u16le(&p[0]);
         out->u.state.boot_id = get_u32le(&p[2]);
         out->u.state.period_ms = get_u16le(&p[6]);
+        break;
+    case FRAME_DIAG:
+        unpack_diag(p, &out->u.diag);
         break;
     case FRAME_CMD:
         out->u.cmd.cmd_ref = get_u16le(&p[0]);
@@ -271,6 +302,8 @@ const char *link_frame_type_name(uint8_t type)
         return "HEARTBEAT";
     case FRAME_STATE:
         return "STATE";
+    case FRAME_DIAG:
+        return "DIAG";
     case FRAME_CMD:
         return "CMD";
     case FRAME_ACK:

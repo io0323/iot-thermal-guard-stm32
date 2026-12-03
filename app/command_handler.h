@@ -3,7 +3,7 @@
  * @brief 指令処理（詳細設計書 第6章、open-questions #13・#14）。
  *
  * 処理の順序：① INIT 中なら捨てる（ACK なし） → ② 重複キャッシュに cmd_ref があれば、前回と同じ ACK を返して終わる
- * （GET_STATUS なら STATE を送り直してから） → ③ 検証と実行 → ④ 結果をキャッシュに入れて ACK を送る。
+ * （GET_STATUS なら STATE、GET_DIAG なら DIAG を送り直してから） → ③ 検証と実行 → ④ 結果をキャッシュに入れて ACK を送る。
  * rejected の結果もキャッシュする。ACK を送信キューに入れられなくても、キャッシュには実際の実行結果を残す。
  */
 #ifndef APP_COMMAND_HANDLER_H
@@ -16,14 +16,14 @@
 #include "safety_fsm.h"
 
 #define CMD_CACHE_SIZE 16U /**< 重複検出のキャッシュの件数（cmd_ref ごとに前回の ACK を持つ） */
-#define CMD_TTL_MIN_S 1U /**< ttl_s の最小（CR-4） */
-#define CMD_TTL_MAX_S 600U /**< ttl_s の最大（CR-4） */
+#define CMD_TTL_MIN_S 1U /**< ttl_s の最小（共通仕様 v0.2.2 #40） */
+#define CMD_TTL_MAX_S 600U /**< ttl_s の最大（共通仕様 v0.2.2 #40） */
 #define CMD_WARN_MIN_C100 (-2000) /**< SET_THRESHOLD の warn の下限（−20.00℃） */
 #define CMD_CRIT_MAX_C100 8000 /**< SET_THRESHOLD の crit の上限（80.00℃） */
 #define CMD_HYST_MIN_C100 50 /**< SET_THRESHOLD の hyst の下限（0.50℃） */
 #define CMD_HYST_MAX_C100 1000 /**< SET_THRESHOLD の hyst の上限（10.00℃） */
 
-/** op（iot-common-spec v0.2.1 第7章）。値は uint8_t の op と比べて使う（型名は付けない、MISRA 2.3）。 */
+/** op（iot-common-spec v0.2.4 第7章）。値は uint8_t の op と比べて使う（型名は付けない、MISRA 2.3）。 */
 enum {
     OP_SET_FAN_OVERRIDE = 0x01,
     OP_CLEAR_OVERRIDE = 0x02,
@@ -35,7 +35,7 @@ enum {
 /** ACK の status。作品01は accepted を使わない。値は uint8_t の status に入れて使う（型名は付けない、MISRA 2.3）。 */
 enum { ACK_ACCEPTED = 0, ACK_DONE = 1, ACK_REJECTED = 2, ACK_FAILED = 3 };
 
-/** ACK の reason。作品01は expired を返さない（CR-4）。 */
+/** ACK の reason。作品01は expired を返さない（共通仕様 v0.2.2 #40）。 */
 typedef enum {
     REASON_NONE = 0,
     REASON_UNSAFE = 1,
@@ -77,10 +77,11 @@ typedef struct {
     bool force_full; /**< ローカルの強制全開中か */
 } cmd_env_t;
 
-/** 指令の処理結果。呼び出し側は send_state → ACK の順に送る。 */
+/** 指令の処理結果。呼び出し側は send_state・send_diag → ACK の順に送る。 */
 typedef struct {
     bool has_ack;          /**< false なら何も送らない（INIT 中に捨てた） */
     bool send_state;       /**< ACK の前に STATE を送る（GET_STATUS） */
+    bool send_diag;        /**< ACK の前に DIAG を送る（GET_DIAG） */
     bool output_changed;   /**< 手動指定が変わったので出力を再計算する */
     link_ack_t ack; /**< 返す ACK（has_ack のときだけ有効） */
 } cmd_result_t;

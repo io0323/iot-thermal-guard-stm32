@@ -51,3 +51,8 @@ uint16_t cooling_duty(fsm_state_t s, int16_t t_c100, bool manual, uint16_t manua
     }
     return duty;
 }
+
+bool cooling_interlocked(fsm_state_t s, bool manual, uint16_t manual_pm)
+{
+    return manual && (manual_pm < cooling_floor(s));
+}
