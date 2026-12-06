@@ -1,7 +1,7 @@
 /*
  * main/firmware.c の配線をフェイクのポートで確かめる（契約テストが見る挙動を手元で先に確かめる）。
  * 起動の順序、INIT 中の扱い、周期送信の位相、GET_STATUS、手動指定とリース、上位断・復帰、
- * BOOT のリセット要因、GET_DIAG、INTERLOCK（P8）。
+ * BOOT のリセット要因、GET_DIAG、INTERLOCK（P8）。復帰時の UPSTREAM_LOST の送り直し（P9）。
  */
 #include <string.h>
 
@@ -282,6 +282,8 @@ static void test_duplicate_fan_override_not_reexecuted(void)
     TEST_ASSERT_EQUAL_UINT16(200, g_fake.pwm_pm);
 }
 
+static int count_code(size_t since, int code);
+
 static void test_upstream_lost_and_restored(void)
 {
     boot();
@@ -310,6 +312,23 @@ static void test_upstream_lost_and_restored(void)
     TEST_ASSERT_TRUE(restored > lost);
     TEST_ASSERT_EQUAL_UINT8(0, s_frames[restored].u.event.severity);
     TEST_ASSERT_EQUAL_INT16(2500, s_frames[restored].u.event.temp_c100);
+
+    /* 戻ったら LOST を新しいフレームで送り直してから RESTORED（共通仕様 v0.2.6 #54） */
+    int again = find_from((size_t)lost + 1u, FRAME_EVENT, 7);
+    TEST_ASSERT_TRUE(again > lost);
+    TEST_ASSERT_EQUAL_INT(restored - 1, again); /* RESTORED の直前のフレーム */
+    TEST_ASSERT_EQUAL_INT(2, count_code(0, 7));
+    const link_event_t *l0 = &s_frames[lost].u.event;
+    const link_event_t *l1 = &s_frames[again].u.event;
+    TEST_ASSERT_EQUAL_UINT16(s_frames[lost].seq + 1u, s_frames[again].seq); /* EVENT の次の seq */
+    TEST_ASSERT_EQUAL_UINT16(s_frames[again].seq + 1u, s_frames[restored].seq);
+    TEST_ASSERT_EQUAL_UINT32(13210u, l0->uptime_ms);
+    TEST_ASSERT_EQUAL_UINT32(20010u, l1->uptime_ms); /* 今の uptime_ms */
+    TEST_ASSERT_EQUAL_UINT32(l1->uptime_ms, s_frames[restored].u.event.uptime_ms);
+    TEST_ASSERT_EQUAL_UINT8(1, l1->severity);
+    TEST_ASSERT_EQUAL_UINT8(1, l1->from);
+    TEST_ASSERT_EQUAL_UINT8(1, l1->to);
+    TEST_ASSERT_EQUAL_INT16(2500, l1->temp_c100);
 }
 
 static void test_tx_blocked_keeps_frames_and_seq(void)
@@ -525,6 +544,40 @@ static void test_interlock_released_after_upstream_lost(void)
     TEST_ASSERT_EQUAL_UINT8(1, s_frames[lost].u.event.severity);
 }
 
+/* 送り直す LOST の from・to は、戻った時点の状態（共通仕様 v0.2.6 #54）。最初の HEARTBEAT では送らない */
+static void test_resent_lost_has_current_state(void)
+{
+    boot();
+    send_heartbeat();
+    run_until(1500u);
+    TEST_ASSERT_EQUAL_INT(0, count_code(0, 7) + count_code(0, 8)); /* UNKNOWN → ALIVE では何も送らない */
+    run_until(11510u);
+    int lost = find_from(0, FRAME_EVENT, 7);
+    TEST_ASSERT_TRUE(lost >= 0);
+    TEST_ASSERT_EQUAL_UINT8(1, s_frames[lost].u.event.from); /* NORMAL */
+    g_fake.adc_raw = RAW_50C; /* 断の間に状態を変える */
+    run_until(20000u);
+    int moved = -1; /* 断の間の最後の状態遷移の EVENT（code 2〜6） */
+    for (size_t i = (size_t)lost + 1u; i < s_nframes; i++) {
+        if (s_frames[i].type == FRAME_EVENT && s_frames[i].u.event.code >= 2u && s_frames[i].u.event.code <= 6u) {
+            moved = (int)i;
+        }
+    }
+    TEST_ASSERT_TRUE(moved > lost);
+    const uint8_t now_state = s_frames[moved].u.event.to;
+    TEST_ASSERT_NOT_EQUAL(1, now_state);
+    TEST_ASSERT_EQUAL_INT(1, count_code(0, 7));
+    size_t since = s_nframes;
+    send_heartbeat();
+    run_until(20010u);
+    int again = find_from(since, FRAME_EVENT, 7);
+    TEST_ASSERT_TRUE(again >= 0);
+    TEST_ASSERT_EQUAL_UINT8(now_state, s_frames[again].u.event.from); /* 戻った時点の状態 */
+    TEST_ASSERT_EQUAL_UINT8(now_state, s_frames[again].u.event.to);
+    TEST_ASSERT_EQUAL_INT(again + 1, find_from(since, FRAME_EVENT, 8));
+    TEST_ASSERT_EQUAL_INT(1, count_code(since, 7));
+}
+
 static void long_press(void)
 {
     g_fake.button = true;
@@ -587,5 +640,6 @@ int main(void)
     RUN_TEST(test_interlock_released_by_lease_expiry);
     RUN_TEST(test_interlock_released_after_upstream_lost);
     RUN_TEST(test_interlock_ignores_force_full);
+    RUN_TEST(test_resent_lost_has_current_state);
     return UNITY_END();
 }

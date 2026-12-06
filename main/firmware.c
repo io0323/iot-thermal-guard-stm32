@@ -11,6 +11,8 @@
  * - 強制全開は再起動で解除され、上位断では解除しない（ローカルの操作なので）
  * - INTERLOCK（共通仕様 v0.2.2 #39・#42）：手動指定を状態の下限で引き上げ始めたら ACTIVE、終わったら RELEASED。
  *   遷移の EVENT・ACK・UPSTREAM_LOST（open-questions #63）の後に送る
+ * - 上位断から戻ったら、UPSTREAM_LOST を新しいフレーム（次の seq、今の uptime_ms）で送り直してから
+ *   UPSTREAM_RESTORED を送る。断の間に送った LOST は線の上で失われうるため（共通仕様 v0.2.6 #54）
  * - task_health：INIT の間は直接リフレッシュする。INIT を抜けたら、sense・control・link・ui の生存報告と
  *   report の期限（最後の実行、まだなければ INIT を抜けた時刻から1500ms 以内）を確かめてからリフレッシュする
  */
@@ -250,6 +252,8 @@ static void handle_frame(uint32_t now, const link_frame_t *f)
     if (f->type == (uint8_t)FRAME_HEARTBEAT) {
         upstream_event_t ev = upstream_on_heartbeat(&s_up, now);
         if ((ev == UPSTREAM_EV_RESTORED) && (!in_init())) {
+            /* 断の間の LOST は届いていないかもしれないので、新しいフレームで送り直す（共通仕様 v0.2.6 #54） */
+            send_event(now, EV_UPSTREAM_LOST, SEV_WARNING, (uint8_t)s_state, (uint8_t)s_state);
             send_event(now, EV_UPSTREAM_RESTORED, SEV_INFO, (uint8_t)s_state, (uint8_t)s_state);
         }
     } else if (f->type == (uint8_t)FRAME_CMD) {

@@ -7,7 +7,9 @@
  * | ALIVE   | 時刻を更新                 | LOST。手動指定を解除し UPSTREAM_LOST          |
  * | LOST    | ALIVE。UPSTREAM_RESTORED   | 何もしない                                    |
  *
- * 手動指定の解除と EVENT の送信は呼び出し側が戻り値を見て行う。
+ * 手動指定の解除と EVENT の送信は呼び出し側が戻り値を見て行う。UPSTREAM_EV_RESTORED を受けた呼び出し側は、
+ * UPSTREAM_LOST を新しいフレームで送り直してから UPSTREAM_RESTORED を送る（共通仕様 v0.2.6 #54）。
+ * LOST の状態にいることが「断の間に LOST を送った」ことの記録になる。
  */
 #ifndef SERVICE_UPSTREAM_H
 #define SERVICE_UPSTREAM_H
