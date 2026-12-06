@@ -68,14 +68,14 @@ stateDiagram-v2
 
 | 段 | 何を確かめるか | 件数 | CI のジョブ |
 | --- | --- | --- | --- |
-| 単体 | lib・service・app の各モジュール（Unity、ポートはフェイク）。遷移表の全行、指令の全検証条件、重複キャッシュ、COBS・CRC | 24 実行ファイル・225 件 | host |
+| 単体 | lib・service・app の各モジュール（Unity、ポートはフェイク）。遷移表の全行、指令の全検証条件、重複キャッシュ、COBS・CRC | 24 実行ファイル・231 件 | host |
 | ゴールデン | iot-common-spec v0.2.6 の `uart/golden/` 35件の符号化・復号・壊れたフレーム | 7 件 | host |
 | 仮想時間のシナリオ | firmware 全体を 1ms 刻みの仮想時間で CSV から動かす（NFR-01、故障、承認、長押し、hang、INTERLOCK） | 30 件 | host |
-| 契約 | `iotspec-contract --role mcu-c-01` の11チェック（ホスト版） | 11 件 | host |
+| 契約 | `iotspec-contract --role mcu-c-01` の12チェック（ホスト版） | 12 件 | host |
 | pytest | ホスト版を pty 越しに動かし、hang → 疑似ウォッチドッグの再起動 → 新しい boot_id、BOOT の from、DIAG | 8 件 | host |
 | 品質ゲート | カバレッジ 80% 以上・MISRA（cppcheck）・clang-tidy・複雑度 10 以下・Doxygen・禁止項目、トレーサビリティ | 6 ゲート＋1 | quality |
 | ターゲット | target-debug・target-release を警告ゼロでビルド、Flash・RAM・スタック・ISR の検査 | 4 検査 × 2 | target |
-| Renode | target-renode を Renode で動かす（Robot Framework）と、Renode の上での契約テスト | 8 件＋11 チェック | renode |
+| Renode | target-renode を Renode で動かす（Robot Framework）と、Renode の上での契約テスト | 8 件＋12 チェック | renode |
 
 単体・ゴールデン・シナリオは CTest の27の実行ファイルで、件数は `RUN_TEST` の数です。
 
@@ -88,12 +88,12 @@ stateDiagram-v2
 | NFR-01：crit を超えてからファン100% まで | 1,500 ms（1℃/s）・1,500 ms（10℃/s）・1,525 ms（40℃/s） | 2,500 ms 以内 | `./build/host/tests/test_scenarios` の出力（仮想時間）、PR #2 |
 | hang からの再起動（ホスト版、実時間） | hang から新しい boot_id の STATE まで 1,504 ms | 400〜2,600 ms（open-questions #34） | pytest の出力（CI の host ジョブ）、PR #3 |
 | hang からの再起動（仮想時間） | hang 3,000 ms → 再起動 3,400 ms → STATE・BOOT 4,500 ms | — | `test_scenarios` の出力 |
-| Flash（target-release） | 15,664 / 65,536 バイト（23.9%） | 64KB 以内（NFR-04） | CI の target ジョブ（`tools/check_size.py`） |
-| RAM（target-release、スタック 4KB を含む） | 5,684 / 16,384 バイト（34.7%） | 16KB 以内（NFR-04） | 同上 |
+| Flash（target-release） | 15,852 / 65,536 バイト（24.2%） | 64KB 以内（NFR-04） | CI の target ジョブ（`tools/check_size.py`） |
+| RAM（target-release、スタック 4KB を含む） | 5,692 / 16,384 バイト（34.7%） | 16KB 以内（NFR-04） | 同上 |
 | スタックの最悪の深さ（見積もり） | 1,792 / 4,096 バイト（43.8%） | 4KB 以内 | CI の target ジョブ（`tools/stack_report.py`） |
 | スタックの最大使用量（Renode で実行、塗りの残り） | 1,260 バイト | 見積もり以下 | CI の renode ジョブ（Robot の「スタック」、`tools/renode-stack-margin.sh`） |
 | ISR の実行時間（見積もり） | 最悪 2.65 μs（USART2） | 各 20 μs 以内（NFR-03） | [docs/isr-review.md](docs/isr-review.md)（`tools/isr_report.py`） |
-| 行カバレッジ（app・service） | 93%（app 94%、service 92%） | 80% 以上（NFR-08） | CI の quality ジョブ（gcovr）、PR #4（93.4%） |
+| 行カバレッジ（app・service） | 93%（app 94%、service 93%） | 80% 以上（NFR-08） | CI の quality ジョブ（gcovr）、PR #4（93.4%） |
 | Renode の仮想時間と実時間の比（契約テストの設定） | 0.88〜0.98 倍 | 0.7〜9 倍 | [ADR-0006](docs/adr/ADR-0006-renode.md)、CI の renode ジョブ（`tools/renode-contract.sh --measure 20`） |
 
 実機での値（NFR-01〜03 の実測、IWDG の時間、スタックの実測）はまだありません（[docs/hardware-phase.md](docs/hardware-phase.md)）。
@@ -295,8 +295,8 @@ cmake --preset target-debug && cmake --build --preset target-debug       # -Og -
 
 | プリセット | Flash | RAM | スタックの最悪の深さ |
 | --- | --- | --- | --- |
-| target-release（`-Os -g`） | 15,664 / 65,536 バイト（23.9%） | 5,684 / 16,384 バイト（34.7%） | 1,792 / 4,096 バイト（43.8%） |
-| target-debug（`-Og -g3`） | 15,144 / 65,536 バイト（23.1%） | 5,684 / 16,384 バイト（34.7%） | 1,552 / 4,096 バイト（37.9%） |
+| target-release（`-Os -g`） | 15,852 / 65,536 バイト（24.2%） | 5,692 / 16,384 バイト（34.7%） | 1,792 / 4,096 バイト（43.8%） |
+| target-debug（`-Og -g3`） | 15,228 / 65,536 バイト（23.2%） | 5,692 / 16,384 バイト（34.7%） | 1,560 / 4,096 バイト（38.1%） |
 
 クロック・ピン・割り込みの優先度は [ADR-0005](docs/adr/ADR-0005-clock-pins-peripherals.md) と `bsp/stm32f4/pinmap.h` にあります。
 
@@ -308,7 +308,7 @@ cmake --preset target-debug && cmake --build --preset target-debug       # -Og -
 cmake --preset target-renode && cmake --build --preset target-renode   # build/target-renode/mcu_c_01.elf
 tools/renode-test.sh                                                   # Robot Framework のテスト（tests/renode/）
 tools/renode-contract.sh --measure 20                                  # 契約テスト用の設定での仮想時間と実時間の比
-iotspec-contract --role mcu-c-01 --target-cmd "tools/renode-contract.sh {uart}"   # 契約テスト（11チェック）
+iotspec-contract --role mcu-c-01 --target-cmd "tools/renode-contract.sh {uart}"   # 契約テスト（12チェック）
 ```
 
 **`target-renode` は実機と ADC の開始方法が違います。** Renode の ADC は外部トリガー（TIM2 の TRGO）を持たないので、TIM2 の更新割り込みから ADC をソフトウェアで開始します（`ADC_SOFTWARE_START=1`）。DMA の転送と平均は実機と同じコードです。ウォッチドッグのテスト用の変数（`g_renode_hang`）も `target-renode` だけにあります。
@@ -324,7 +324,7 @@ Renode の `STM32DMA` は循環と半分転送を持たないので、それを�
 | SET_FAN_OVERRIDE 400 の ACK と TIM3 の CCR1 = 1344 | 合格 |
 | 25℃ → 65℃ で CRITICAL、CCR1 = 3360 | 合格 |
 | ループを止めると IWDG がリセットし、STATE → BOOT を送り直す | 合格 |
-| 契約テスト（Renode、11チェック） | 合格 |
+| 契約テスト（Renode、12チェック） | 合格 |
 
 ### 仮想時間の比が 0.7 を下回って契約テストが落ちたとき
 
@@ -356,6 +356,7 @@ Renode で確かめていないこと（実機フェーズで確認）：ISR の
 | P6 | Renode | 完了（実機では未確認） |
 | P7 | 書類の仕上げ | 完了 |
 | P8 | 共通仕様 v0.2.4 への追従 | 完了（v0.2.0） |
+| P9 | 共通仕様 v0.2.6 への追従（断の後の UPSTREAM_LOST、上位の再起動での cmd_ref） | PR 中（v0.2.1 の予定） |
 
 ### ボタンと警報
 

@@ -165,7 +165,7 @@ P1〜P7 では実機を使わず、ホスト版・単体テスト・仮想時間
 
 ## HW-11 実機での契約テスト（UART）
 
-- **何を**：iot-common-spec v0.2.6 の契約テストの11チェックを、実機の USART2（ST-LINK の仮想 COM）に対して流す。あわせて UART のボーレートの誤差と受信の取りこぼし（ORE）
+- **何を**：iot-common-spec v0.2.6 の契約テストの12チェックを、実機の USART2（ST-LINK の仮想 COM）に対して流す。あわせて UART のボーレートの誤差と受信の取りこぼし（ORE）
 - **機材**：PC、Nucleo-F401RE（仮想 COM）
 - **どう測るか**
 
@@ -176,7 +176,7 @@ P1〜P7 では実機を使わず、ホスト版・単体テスト・仮想時間
 
   - `--uart` で既存のシリアルを開くと、契約テストは対象を起動し直せないので、**`boot_order`（起動後の最初のフレームが STATE、次の EVENT が BOOT）と `boot_reset_reason`（BOOT の from・to）は「省略」になる**（iot-common-spec の `docs/contract-tests.md`。`needs_target_control`）。この2つを確かめるには対象を起動し直す必要がある。方法は実機フェーズで決める（例：`--target-cmd` で基板をリセットし、仮想 COM と契約テストの pty を中継するスクリプトを用意する。Renode では `tools/renode-contract.sh` と `tools/renode_uart_relay.py` が同じ役をしている）
   - 契約テストの間、デバッガで `uart_errors`・`uart_ring_dropped`・`rx_crc_errors` を読む
-- **合格の基準**：11チェックすべて合格（`boot_order`・`boot_reset_reason` は起動し直す方法で）。`uart_errors`・`uart_ring_dropped` が 0
+- **合格の基準**：12チェックすべて合格（`boot_order`・`boot_reset_reason` は起動し直す方法で）。`uart_errors`・`uart_ring_dropped` が 0
 - **関係する書類**：FR-09・FR-10・FR-14、ADR-0006（契約テストを Renode で）、isr-review（ORE）
 
 <a id="hw-12"></a>
