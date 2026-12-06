@@ -13,7 +13,7 @@
 #include "link.h"
 #include "unity.h"
 
-/* iot-common-spec v0.2.4 のゴールデンの件数。タグを上げて件数が変わったらここを見直す。 */
+/* iot-common-spec v0.2.6 のゴールデンの件数。タグを上げて件数が変わったらここを見直す。 */
 #define GOLDEN_EXPECTED_COUNT 35u
 
 #define N_VECTORS (sizeof golden_vectors / sizeof golden_vectors[0])

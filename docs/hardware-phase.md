@@ -14,7 +14,7 @@ P1〜P7 では実機を使わず、ホスト版・単体テスト・仮想時間
 | テスター、可変抵抗または抵抗の箱 | HW-01、HW-03、HW-05 |
 | 温度の基準（基準温度計、恒温槽または温度の安定した水） | HW-03 |
 | デバッガ（ST-LINK＋GDB。OpenOCD または STM32CubeProgrammer） | HW-07、HW-09、HW-10、HW-12 |
-| PC（iot-common-spec v0.2.4 の iotspec-contract） | HW-11 |
+| PC（iot-common-spec v0.2.6 の iotspec-contract） | HW-11 |
 
 診断値（FR-13）のうち DIAG に入る項目は、GET_DIAG で読める（共通仕様 v0.2.2 #37、[HW-16](#hw-16)）。ほかの項目は、実機ではデバッガで `firmware_diag()` が集める値（`diag_t`、`service/diag.h`）を読む。
 
@@ -165,12 +165,12 @@ P1〜P7 では実機を使わず、ホスト版・単体テスト・仮想時間
 
 ## HW-11 実機での契約テスト（UART）
 
-- **何を**：iot-common-spec v0.2.4 の契約テストの11チェックを、実機の USART2（ST-LINK の仮想 COM）に対して流す。あわせて UART のボーレートの誤差と受信の取りこぼし（ORE）
+- **何を**：iot-common-spec v0.2.6 の契約テストの11チェックを、実機の USART2（ST-LINK の仮想 COM）に対して流す。あわせて UART のボーレートの誤差と受信の取りこぼし（ORE）
 - **機材**：PC、Nucleo-F401RE（仮想 COM）
 - **どう測るか**
 
   ```sh
-  uv tool install "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.4"
+  uv tool install "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.6"
   iotspec-contract --role mcu-c-01 --uart /dev/tty.usbmodemXXXX --junit hw-contract.xml   # Linux なら /dev/ttyACM0 など
   ```
 

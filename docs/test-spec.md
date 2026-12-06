@@ -9,7 +9,7 @@
 | 段 | 何を確かめるか | 件数 | どこで動くか（CI のジョブ） |
 | --- | --- | --- | --- |
 | 単体 | lib・service・app の各モジュール（Unity、ポートはフェイク）。`test_reset_decode` は bsp/stm32f4 の純粋な関数 | 24 実行ファイル・225 件 | host（CTest）、quality（カバレッジ） |
-| ゴールデン | iot-common-spec v0.2.4 の `uart/golden/*.json` 35件の符号化・復号・壊れたフレーム | 1 実行ファイル・7 件 | host（CTest） |
+| ゴールデン | iot-common-spec v0.2.6 の `uart/golden/*.json` 35件の符号化・復号・壊れたフレーム | 1 実行ファイル・7 件 | host（CTest） |
 | シナリオ | firmware 全体を仮想時間（1ms 刻み）で CSV から動かす（`sim_harness`）。CSV の読み込み | 2 実行ファイル・30 件 | host（CTest） |
 | 契約 | `iotspec-contract --role mcu-c-01`（v0.2.4）の11チェック | 11 件 × 2（ホスト版・Renode） | host、renode |
 | pytest | ホスト版を pty 越しに動かし、hang → 疑似ウォッチドッグの再起動、BOOT の from、DIAG、リセット要因の環境変数 | 8 件 | host |

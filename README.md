@@ -3,7 +3,7 @@
 [![ci](https://github.com/io0323/iot-thermal-guard-stm32/actions/workflows/ci.yml/badge.svg)](https://github.com/io0323/iot-thermal-guard-stm32/actions/workflows/ci.yml)
 
 温度を監視してファンを回し、異常を LED・ブザー・UART で知らせる、STM32F401RE 向けのベアメタルのファームウェアです（C11、作品01「高機能センサー制御・安全監視デバイス」、device_id `mcu-c-01`）。
-上位（作品03）がいなくても、単独で安全側（ファン全開・警報）に倒します。上位とは [iot-common-spec](https://github.com/io0323/iot-common-spec) v0.2.4 の UART フレームでやり取りします。
+上位（作品03）がいなくても、単独で安全側（ファン全開・警報）に倒します。上位とは [iot-common-spec](https://github.com/io0323/iot-common-spec) v0.2.6 の UART フレームでやり取りします。
 **確かめた範囲**：PC で動くホスト版（単体テスト・ゴールデン・仮想時間のシナリオ・契約テスト・pytest）と、Renode（エミュレーター）の上のターゲット版（Robot Framework・契約テスト）。すべて CI で動きます。
 **実機（Nucleo-F401RE）ではまだ確かめていません。** 実機でしか確かめられないことは [docs/hardware-phase.md](docs/hardware-phase.md) に手順として残しています。
 
@@ -69,7 +69,7 @@ stateDiagram-v2
 | 段 | 何を確かめるか | 件数 | CI のジョブ |
 | --- | --- | --- | --- |
 | 単体 | lib・service・app の各モジュール（Unity、ポートはフェイク）。遷移表の全行、指令の全検証条件、重複キャッシュ、COBS・CRC | 24 実行ファイル・225 件 | host |
-| ゴールデン | iot-common-spec v0.2.4 の `uart/golden/` 35件の符号化・復号・壊れたフレーム | 7 件 | host |
+| ゴールデン | iot-common-spec v0.2.6 の `uart/golden/` 35件の符号化・復号・壊れたフレーム | 7 件 | host |
 | 仮想時間のシナリオ | firmware 全体を 1ms 刻みの仮想時間で CSV から動かす（NFR-01、故障、承認、長押し、hang、INTERLOCK） | 30 件 | host |
 | 契約 | `iotspec-contract --role mcu-c-01` の11チェック（ホスト版） | 11 件 | host |
 | pytest | ホスト版を pty 越しに動かし、hang → 疑似ウォッチドッグの再起動 → 新しい boot_id、BOOT の from、DIAG | 8 件 | host |
@@ -159,7 +159,7 @@ ctest --preset host-debug --output-on-failure                     # 単体テス
 ## 契約テスト
 
 ```sh
-uv tool install "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.4"
+uv tool install "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.6"
 iotspec-contract --role mcu-c-01 --target-cmd "./build/host/mcu_c_01 --log contract-log.jsonl {uart}" --junit contract.xml
 ```
 
@@ -169,7 +169,7 @@ iotspec-contract --role mcu-c-01 --target-cmd "./build/host/mcu_c_01 --log contr
 ## 再起動の結合テスト（pytest）
 
 ```sh
-uv run --with "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.4" --with pytest pytest tests/host_integration
+uv run --with "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.6" --with pytest pytest tests/host_integration
 ```
 
 pty の組を作ってホスト版を `--scenario tests/scenario/data/hang_reboot.csv` で動かし、iotspec の `FrameReader`（`decode_frame`）でフレームを読みます。
@@ -338,7 +338,7 @@ Renode で確かめていないこと（実機フェーズで確認）：ISR の
 
 | パス | 版 |
 | --- | --- |
-| `external/iot-common-spec` | タグ `v0.2.4` |
+| `external/iot-common-spec` | タグ `v0.2.6` |
 | `third_party/unity` | ThrowTheSwitch/Unity タグ `v2.7.0` |
 | `third_party/cmsis_core` | STMicroelectronics/cmsis_core タグ `v5.9.0_20250520`（STM32CubeF4 v1.29.0） |
 | `third_party/cmsis_device_f4` | STMicroelectronics/cmsis_device_f4 タグ `v2.6.12`（STM32CubeF4 v1.29.0） |

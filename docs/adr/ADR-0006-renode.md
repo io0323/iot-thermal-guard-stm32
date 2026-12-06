@@ -62,7 +62,7 @@ Renode の `STM32_ADC` は外部トリガーを持たないので、`target-reno
 | ウォッチドッグ | `g_renode_hang` に 1 を書くと IWDG がリセットし、STATE → BOOT（seq 0 から）を送り直す |
 | スタック（#54） | 塗りの残りから最大使用量（stack_peak と同じ計算）を求めてログに出す |
 
-フレームはバイナリなので、`tests/renode/ThermalGuardUart.py` が USART2 のソケット端末につなぎ、iot-common-spec v0.2.4（submodule）の `FrameReader`・`decode_frame`・`encode_frame` で復号・符号化する。これらは標準ライブラリだけに依存するので、Renode のイメージ（Python 3.10.12）にインストールせず submodule の src を読み込む。
+フレームはバイナリなので、`tests/renode/ThermalGuardUart.py` が USART2 のソケット端末につなぎ、iot-common-spec v0.2.6（submodule）の `FrameReader`・`decode_frame`・`encode_frame` で復号・符号化する。これらは標準ライブラリだけに依存するので、Renode のイメージ（Python 3.10.12）にインストールせず submodule の src を読み込む。
 
 **ウォッチドッグのテストの変数**：`g_renode_hang`（`bsp/stm32f4/main_stm32f4.c`）は `RENODE_TEST_HOOKS=1`（target-renode だけ、CMake の `TG_RENODE_TEST_HOOKS`）のときだけある。モニターの `sysbus GetSymbolAddress "g_renode_hang"` で番地を引いて書く。.bss なのでリセットで 0 に戻る。
 

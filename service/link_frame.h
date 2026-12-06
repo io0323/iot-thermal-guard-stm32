@@ -1,6 +1,6 @@
 /**
  * @file link_frame.h
- * @brief UART フレームの型と符号化・復号（iot-common-spec v0.2.4 第7章、詳細設計書 第6章）。
+ * @brief UART フレームの型と符号化・復号（iot-common-spec v0.2.6 第7章、詳細設計書 第6章）。
  *
  * 形：`[type u8][seq u16 LE][len u8][payload][crc u16 LE]` を COBS で符号化し、末尾に 0x00。
  * CRC-16/CCITT-FALSE を type から payload 末尾までにかける。

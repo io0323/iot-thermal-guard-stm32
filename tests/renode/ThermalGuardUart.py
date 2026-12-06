@@ -1,7 +1,7 @@
 """Robot Framework のキーワード：Renode の USART2 のフレームを読み書きする（P6、ADR-0006）。
 
 Renode の USART2 を TCP のソケット端末（`emulation CreateServerSocketTerminal`）に出し、このライブラリが
-つないで、iot-common-spec v0.2.4（submodule）の `FrameReader`・`decode_frame`・`encode_frame` で復号・符号化する。
+つないで、iot-common-spec v0.2.6（submodule）の `FrameReader`・`decode_frame`・`encode_frame` で復号・符号化する。
 フレームはバイナリなので、Renode の文字列のテスターは使わない。
 
 iotspec は Python 3.12 のパッケージだが、ここで使う `iotspec.uart`（frames・cobs・crc）と `iotspec.constants` は

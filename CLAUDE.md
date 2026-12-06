@@ -5,7 +5,7 @@ IoT・組込みポートフォリオ4作品のうちの1つで、上位（作品
 
 ## 正とする書類（上が優先）
 
-1. `external/iot-common-spec`（タグ v0.2.4）の `docs/spec.md` 第7章・`uart/golden/`・`profiles/mcu-c-01.yaml`：UART のフレームの形、コード値、seq
+1. `external/iot-common-spec`（タグ v0.2.6）の `docs/spec.md` 第7章・`uart/golden/`・`profiles/mcu-c-01.yaml`：UART のフレームの形、コード値、seq
 2. `docs/open-questions.md` で「決定」になった項目（設計書より優先）
 3. `docs/design/02-detailed-design.md`：数値・型・順序・モジュールの中身・フェーズ分割
 4. `docs/design/01-requirements-basic-design.md` 第8章：実装前レビューでの決定、指令の検証、遷移ごとの EVENT
@@ -17,7 +17,7 @@ IoT・組込みポートフォリオ4作品のうちの1つで、上位（作品
 ## 守ること
 
 - **仕様や書類にないことは決めない。** `docs/open-questions.md` に1行足して（形式は同ファイルの表）、その件に関わる作業を止め、PR の説明か作業報告で知らせる。共通仕様の問題は区分を「共通仕様」にし、作品01の中で吸収しない
-- **iot-common-spec は変更しない。** submodule は v0.2.4 に固定。変更が必要なら open-questions に書く
+- **iot-common-spec は変更しない。** submodule は v0.2.6 に固定。変更が必要なら open-questions に書く
 - **実機は使わない。** 検証はホスト版・単体テスト・仮想時間シナリオ・契約テスト・（P6 以降）Renode で行う。実機でしか確かめられないことは「実機フェーズで確認」と書いて残す
 - **フェーズの範囲を越えない。** 今のフェーズの表（詳細設計書 第10章）にないモジュールは作らない。必要なら仮版（スタブ）にとどめ、仮版であることをコメントに書く
 
@@ -37,7 +37,7 @@ IoT・組込みポートフォリオ4作品のうちの1つで、上位（作品
 git submodule update --init --recursive
 cmake --preset host-debug && cmake --build --preset host-debug
 ctest --preset host-debug --output-on-failure
-uv tool install "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.4"
+uv tool install "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.6"
 iotspec-contract --role mcu-c-01 --target-cmd "./build/host/mcu_c_01 {uart}" --junit contract.xml
 ```
 

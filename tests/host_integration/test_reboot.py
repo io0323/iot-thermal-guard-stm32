@@ -2,7 +2,7 @@
 
 実行（リポジトリの直下で、先に host-debug をビルドしておく）::
 
-    uv run --with "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.4" --with pytest pytest tests/host_integration
+    uv run --with "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.6" --with pytest pytest tests/host_integration
 
 確かめること（open-questions #34・#35・#38）:
 

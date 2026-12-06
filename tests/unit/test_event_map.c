@@ -1,4 +1,4 @@
-/* event_map：共通仕様 v0.2.4 第7章「状態遷移とEVENT」の表の遷移の全行と、表にない遷移（BOOT・UPSTREAM・INTERLOCK の行は test_firmware） */
+/* event_map：共通仕様 v0.2.6 第7章「状態遷移とEVENT」の表の遷移の全行と、表にない遷移（BOOT・UPSTREAM・INTERLOCK の行は test_firmware） */
 #include "event_map.h"
 #include "unity.h"
 
