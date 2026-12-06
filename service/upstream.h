@@ -10,10 +10,15 @@
  * 手動指定の解除と EVENT の送信は呼び出し側が戻り値を見て行う。UPSTREAM_EV_RESTORED を受けた呼び出し側は、
  * UPSTREAM_LOST を新しいフレームで送り直してから UPSTREAM_RESTORED を送る（共通仕様 v0.2.6 #54）。
  * LOST の状態にいることが「断の間に LOST を送った」ことの記録になる。
+ *
+ * 上位の再起動の検知（共通仕様 v0.2.6 #57）：上位の HEARTBEAT の uptime_ms を覚えておき、前に受けた値より
+ * 減ったら再起動とみなす。uptime_ms（u32）が約49.7日で一周したときの扱いは仕様に定めがなく、
+ * 文のとおり「減った」として扱う（open-questions #67）。
  */
 #ifndef SERVICE_UPSTREAM_H
 #define SERVICE_UPSTREAM_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #define UPSTREAM_LOST_MS 10000U /**< HEARTBEAT がこの時間来なければ上位断 */
@@ -28,6 +33,8 @@ typedef enum { UPSTREAM_EV_NONE, UPSTREAM_EV_LOST, UPSTREAM_EV_RESTORED } upstre
 typedef struct {
     upstream_state_t state; /**< いまの状態 */
     uint32_t last_ms; /**< 最後の受信（未受信なら起動時刻） */
+    bool peer_uptime_known; /**< 上位の HEARTBEAT を一度でも受けたか */
+    uint32_t peer_uptime_ms; /**< 最後に受けた上位の HEARTBEAT の uptime_ms */
 } upstream_t;
 
 /**
@@ -52,6 +59,14 @@ upstream_event_t upstream_on_heartbeat(upstream_t *u, uint32_t now_ms);
  * @return UNKNOWN・ALIVE で10秒たったら UPSTREAM_EV_LOST
  */
 upstream_event_t upstream_tick(upstream_t *u, uint32_t now_ms);
+
+/**
+ * @brief 上位の HEARTBEAT の uptime_ms を記録し、上位が再起動したかを返す（共通仕様 v0.2.6 #57）。
+ * @param u              対象
+ * @param peer_uptime_ms 受けた HEARTBEAT の uptime_ms
+ * @return 前に受けた値より減っていたら true（最初の1回は false）
+ */
+bool upstream_peer_restarted(upstream_t *u, uint32_t peer_uptime_ms);
 
 /**
  * @brief いまの状態。

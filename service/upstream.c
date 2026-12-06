@@ -1,5 +1,6 @@
 #include "upstream.h"
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "tick.h"
@@ -8,6 +9,17 @@ void upstream_init(upstream_t *u, uint32_t now_ms)
 {
     u->state = UPSTREAM_UNKNOWN;
     u->last_ms = now_ms;
+    u->peer_uptime_known = false;
+    u->peer_uptime_ms = 0U;
+}
+
+bool upstream_peer_restarted(upstream_t *u, uint32_t peer_uptime_ms)
+{
+    /* 一周（約49.7日）も「減った」になる。仕様に定めがない（open-questions #67） */
+    bool restarted = u->peer_uptime_known && (peer_uptime_ms < u->peer_uptime_ms);
+    u->peer_uptime_known = true;
+    u->peer_uptime_ms = peer_uptime_ms;
+    return restarted;
 }
 
 upstream_event_t upstream_on_heartbeat(upstream_t *u, uint32_t now_ms)

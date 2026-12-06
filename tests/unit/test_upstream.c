@@ -1,4 +1,4 @@
-/* upstream：3状態の全遷移、起動から10秒、最初の HEARTBEAT で RESTORED を出さない */
+/* upstream：3状態の全遷移、起動から10秒、最初の HEARTBEAT で RESTORED を出さない、上位の再起動の検知（v0.2.6 #57） */
 #include "unity.h"
 #include "upstream.h"
 
@@ -64,6 +64,34 @@ static void test_wraps_uptime(void)
     TEST_ASSERT_EQUAL(UPSTREAM_EV_LOST, upstream_tick(&U, 0xFFFFF000u + 10000u));
 }
 
+/* 上位の HEARTBEAT の uptime_ms が前に受けた値より減ったら再起動（共通仕様 v0.2.6 #57） */
+static void test_peer_restart_when_uptime_decreases(void)
+{
+    TEST_ASSERT_FALSE(upstream_peer_restarted(&U, 50000u)); /* 最初の1回は比べる相手がない */
+    TEST_ASSERT_FALSE(upstream_peer_restarted(&U, 51000u));
+    TEST_ASSERT_FALSE(upstream_peer_restarted(&U, 51000u)); /* 同じ値は減っていない */
+    TEST_ASSERT_TRUE(upstream_peer_restarted(&U, 120u));
+    TEST_ASSERT_FALSE(upstream_peer_restarted(&U, 1120u)); /* 再起動後の値と比べる */
+    TEST_ASSERT_TRUE(upstream_peer_restarted(&U, 0u));
+}
+
+/* 断（LOST）をはさんでも、前に受けた値を覚えている */
+static void test_peer_restart_across_lost(void)
+{
+    (void)upstream_peer_restarted(&U, 90000u);
+    (void)upstream_on_heartbeat(&U, 2000u);
+    TEST_ASSERT_EQUAL(UPSTREAM_EV_LOST, upstream_tick(&U, 12000u));
+    TEST_ASSERT_TRUE(upstream_peer_restarted(&U, 300u));
+    TEST_ASSERT_EQUAL(UPSTREAM_EV_RESTORED, upstream_on_heartbeat(&U, 15000u));
+}
+
+/* uptime_ms の一周は仕様に定めがなく、文のとおり「減った」として扱う（open-questions #67 が決まるまで） */
+static void test_peer_uptime_wrap_counts_as_decrease(void)
+{
+    (void)upstream_peer_restarted(&U, 0xFFFFFC18u);
+    TEST_ASSERT_TRUE(upstream_peer_restarted(&U, 0x00000010u));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -74,5 +102,8 @@ int main(void)
     RUN_TEST(test_lost_tick_does_nothing);
     RUN_TEST(test_lost_heartbeat_restored);
     RUN_TEST(test_wraps_uptime);
+    RUN_TEST(test_peer_restart_when_uptime_decreases);
+    RUN_TEST(test_peer_restart_across_lost);
+    RUN_TEST(test_peer_uptime_wrap_counts_as_decrease);
     return UNITY_END();
 }

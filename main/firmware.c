@@ -13,6 +13,8 @@
  *   遷移の EVENT・ACK・UPSTREAM_LOST（open-questions #63）の後に送る
  * - 上位断から戻ったら、UPSTREAM_LOST を新しいフレーム（次の seq、今の uptime_ms）で送り直してから
  *   UPSTREAM_RESTORED を送る。断の間に送った LOST は線の上で失われうるため（共通仕様 v0.2.6 #54）
+ * - 上位の HEARTBEAT の uptime_ms が前に受けた値より減ったら、上位の再起動とみなして cmd_ref の記憶を消す
+ *   （共通仕様 v0.2.6 #57）
  * - task_health：INIT の間は直接リフレッシュする。INIT を抜けたら、sense・control・link・ui の生存報告と
  *   report の期限（最後の実行、まだなければ INIT を抜けた時刻から1500ms 以内）を確かめてからリフレッシュする
  */
@@ -250,6 +252,9 @@ static void handle_cmd(uint32_t now, const link_cmd_t *c)
 static void handle_frame(uint32_t now, const link_frame_t *f)
 {
     if (f->type == (uint8_t)FRAME_HEARTBEAT) {
+        if (upstream_peer_restarted(&s_up, f->u.heartbeat.uptime_ms)) {
+            cmd_forget_refs(&s_cmd); /* 上位の再起動（共通仕様 v0.2.6 #57） */
+        }
         upstream_event_t ev = upstream_on_heartbeat(&s_up, now);
         if ((ev == UPSTREAM_EV_RESTORED) && (!in_init())) {
             /* 断の間の LOST は届いていないかもしれないので、新しいフレームで送り直す（共通仕様 v0.2.6 #54） */

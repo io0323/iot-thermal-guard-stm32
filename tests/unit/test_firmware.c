@@ -1,7 +1,7 @@
 /*
  * main/firmware.c の配線をフェイクのポートで確かめる（契約テストが見る挙動を手元で先に確かめる）。
  * 起動の順序、INIT 中の扱い、周期送信の位相、GET_STATUS、手動指定とリース、上位断・復帰、
- * BOOT のリセット要因、GET_DIAG、INTERLOCK（P8）。復帰時の UPSTREAM_LOST の送り直し（P9）。
+ * BOOT のリセット要因、GET_DIAG、INTERLOCK（P8）。復帰時の UPSTREAM_LOST の送り直し、上位の再起動での cmd_ref（P9）。
  */
 #include <string.h>
 
@@ -61,6 +61,14 @@ static void send_heartbeat(void)
 {
     link_frame_t f = {.type = FRAME_HEARTBEAT, .seq = s_hb_seq++};
     f.u.heartbeat.uptime_ms = s_now;
+    send(&f);
+}
+
+/* 上位（gw）の uptime_ms を指定して HEARTBEAT を送る（上位の再起動を真似る） */
+static void send_heartbeat_at(uint32_t peer_uptime_ms)
+{
+    link_frame_t f = {.type = FRAME_HEARTBEAT, .seq = s_hb_seq++};
+    f.u.heartbeat.uptime_ms = peer_uptime_ms;
     send(&f);
 }
 
@@ -578,6 +586,41 @@ static void test_resent_lost_has_current_state(void)
     TEST_ASSERT_EQUAL_INT(1, count_code(since, 7));
 }
 
+/* 上位の HEARTBEAT の uptime_ms が減ったら、同じ cmd_ref でも新しい指令として実行する（共通仕様 v0.2.6 #57） */
+static void test_cmd_ref_forgotten_after_peer_restart(void)
+{
+    boot();
+    send_heartbeat_at(600000u);
+    run_until(1200u);
+    send_fan(0x70, 400, 60);
+    run_until(1300u);
+    TEST_ASSERT_EQUAL_UINT16(400, g_fake.pwm_pm);
+
+    /* 減らなければ従来どおり前回の ACK（実行し直さない） */
+    send_heartbeat_at(601000u);
+    run_until(2200u);
+    size_t since = s_nframes;
+    send_fan(0x70, 700, 60);
+    run_until(2300u);
+    int ack = find_ack(since, 0x70);
+    TEST_ASSERT_TRUE(ack >= 0);
+    TEST_ASSERT_EQUAL_UINT16(400, s_frames[ack].u.ack.applied);
+    TEST_ASSERT_EQUAL_UINT16(400, g_fake.pwm_pm);
+
+    /* 上位が再起動：uptime_ms が減る。手動指定はそのまま */
+    send_heartbeat_at(150u);
+    run_until(3200u);
+    TEST_ASSERT_EQUAL_UINT16(400, g_fake.pwm_pm);
+    since = s_nframes;
+    send_fan(0x70, 700, 60);
+    run_until(3300u);
+    ack = find_ack(since, 0x70);
+    TEST_ASSERT_TRUE(ack >= 0);
+    TEST_ASSERT_EQUAL_UINT8(1, s_frames[ack].u.ack.status);
+    TEST_ASSERT_EQUAL_UINT16(700, s_frames[ack].u.ack.applied);
+    TEST_ASSERT_EQUAL_UINT16(700, g_fake.pwm_pm);
+}
+
 static void long_press(void)
 {
     g_fake.button = true;
@@ -641,5 +684,6 @@ int main(void)
     RUN_TEST(test_interlock_released_after_upstream_lost);
     RUN_TEST(test_interlock_ignores_force_full);
     RUN_TEST(test_resent_lost_has_current_state);
+    RUN_TEST(test_cmd_ref_forgotten_after_peer_restart);
     return UNITY_END();
 }

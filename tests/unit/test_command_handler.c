@@ -1,6 +1,7 @@
 /*
  * command_handler：表の全検証条件、重複キャッシュの押し出し、rejected もキャッシュ、リースの期限ちょうど、
- * INIT 中は捨てる、状態の下限での limited、GET_STATUS は STATE → ACK（重複でも STATE を送り直す）
+ * INIT 中は捨てる、状態の下限での limited、GET_STATUS は STATE → ACK（重複でも STATE を送り直す）、
+ * 上位の再起動で cmd_ref の記憶を消す（v0.2.6 #57）
  */
 #include "byteorder.h"
 #include "command_handler.h"
@@ -444,6 +445,33 @@ static void test_cache_holds_16_and_evicts_oldest(void)
     expect_ack(17, ACK_DONE, REASON_NONE, 0, 17); /* 17 は残っている */
 }
 
+/* cmd_forget_refs：記憶だけを消す。手動指定・しきい値・件数はそのまま（共通仕様 v0.2.6 #57） */
+static void test_forget_refs_executes_same_ref_again(void)
+{
+    link_cmd_t c = fan(0x40, 400, 60);
+    handle(&c, 0);
+    expect_ack(0x40, ACK_DONE, REASON_NONE, 0, 400);
+    link_cmd_t dup = fan(0x40, 700, 60);
+    handle(&dup, 10);
+    expect_ack(0x40, ACK_DONE, REASON_NONE, 0, 400); /* 消す前は前回の ACK */
+    TEST_ASSERT_EQUAL_UINT16(1, H.cmd_duplicates);
+    const int16_t warn = H.warn_c100;
+
+    cmd_forget_refs(&H);
+    TEST_ASSERT_TRUE(H.override_active);
+    TEST_ASSERT_EQUAL_UINT16(400, H.override_pm);
+    TEST_ASSERT_EQUAL_INT16(warn, H.warn_c100);
+    TEST_ASSERT_EQUAL_UINT16(1, H.cmd_duplicates);
+
+    handle(&dup, 20);
+    expect_ack(0x40, ACK_DONE, REASON_NONE, 0, 700); /* 新しい指令として実行 */
+    TEST_ASSERT_EQUAL_UINT16(700, H.override_pm);
+    TEST_ASSERT_EQUAL_UINT16(1, H.cmd_duplicates);
+    handle(&dup, 30);
+    expect_ack(0x40, ACK_DONE, REASON_NONE, 0, 700); /* 新しい記憶から前回の ACK */
+    TEST_ASSERT_EQUAL_UINT16(2, H.cmd_duplicates);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -473,5 +501,6 @@ int main(void)
     RUN_TEST(test_rejected_is_cached);
     RUN_TEST(test_duplicate_get_status_resends_state);
     RUN_TEST(test_cache_holds_16_and_evicts_oldest);
+    RUN_TEST(test_forget_refs_executes_same_ref_again);
     return UNITY_END();
 }

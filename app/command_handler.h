@@ -117,4 +117,11 @@ bool cmd_lease_tick(cmd_handler_t *h, uint32_t now_ms);
  */
 bool cmd_clear_override(cmd_handler_t *h);
 
+/**
+ * @brief cmd_ref の重複の記憶（直近 CMD_CACHE_SIZE 件）を消す。上位が再起動して cmd_ref を数え直したときに呼ぶ
+ *        （共通仕様 v0.2.6 #57）。手動指定・しきい値・件数は変えない。
+ * @param h 対象
+ */
+void cmd_forget_refs(cmd_handler_t *h);
+
 #endif /* APP_COMMAND_HANDLER_H */
