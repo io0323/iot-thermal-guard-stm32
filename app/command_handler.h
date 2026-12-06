@@ -23,7 +23,7 @@
 #define CMD_HYST_MIN_C100 50 /**< SET_THRESHOLD の hyst の下限（0.50℃） */
 #define CMD_HYST_MAX_C100 1000 /**< SET_THRESHOLD の hyst の上限（10.00℃） */
 
-/** op（iot-common-spec v0.2.4 第7章）。値は uint8_t の op と比べて使う（型名は付けない、MISRA 2.3）。 */
+/** op（iot-common-spec v0.2.6 第7章）。値は uint8_t の op と比べて使う（型名は付けない、MISRA 2.3）。 */
 enum {
     OP_SET_FAN_OVERRIDE = 0x01,
     OP_CLEAR_OVERRIDE = 0x02,
@@ -116,5 +116,12 @@ bool cmd_lease_tick(cmd_handler_t *h, uint32_t now_ms);
  * @return 手動指定があったら true
  */
 bool cmd_clear_override(cmd_handler_t *h);
+
+/**
+ * @brief cmd_ref の重複の記憶（直近 CMD_CACHE_SIZE 件）を消す。上位が再起動して cmd_ref を数え直したときに呼ぶ
+ *        （共通仕様 v0.2.6 #57）。手動指定・しきい値・件数は変えない。
+ * @param h 対象
+ */
+void cmd_forget_refs(cmd_handler_t *h);
 
 #endif /* APP_COMMAND_HANDLER_H */

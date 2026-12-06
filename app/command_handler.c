@@ -11,12 +11,17 @@
 #include "thresholds.h"
 #include "tick.h"
 
-void cmd_init(cmd_handler_t *h)
+void cmd_forget_refs(cmd_handler_t *h)
 {
     for (uint8_t i = 0; i < CMD_CACHE_SIZE; i++) {
         h->cache[i].valid = false;
     }
     h->cache_next = 0U;
+}
+
+void cmd_init(cmd_handler_t *h)
+{
+    cmd_forget_refs(h);
     h->override_active = false;
     h->override_pm = 0U;
     h->override_expires_ms = 0U;

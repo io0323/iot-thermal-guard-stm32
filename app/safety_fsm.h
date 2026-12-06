@@ -22,7 +22,7 @@
 /** 状態（UART の state の番号と同じ）。 */
 typedef enum { ST_INIT = 0, ST_NORMAL = 1, ST_WARNING = 2, ST_CRITICAL = 3, ST_SENSOR_FAULT = 4 } fsm_state_t;
 
-/** EVENT の code（iot-common-spec v0.2.4 第7章）。 */
+/** EVENT の code（iot-common-spec v0.2.6 第7章）。 */
 typedef enum {
     EV_NONE = 0,
     EV_BOOT = 1,

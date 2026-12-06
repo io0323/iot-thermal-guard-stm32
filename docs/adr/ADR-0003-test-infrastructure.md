@@ -17,7 +17,7 @@
 | 段 | 何を確かめるか | 時間 | 手段 |
 | --- | --- | --- | --- |
 | 単体 | lib・service・app の各モジュールの境界・表の全行 | 引数で渡す | Unity＋手書きのフェイク |
-| ゴールデン | フレームの符号化・復号が iot-common-spec v0.2.4 の参照と一致 | なし | `tools/gen_golden_vectors.py` が生成するテストベクタ |
+| ゴールデン | フレームの符号化・復号が iot-common-spec v0.2.6 の参照と一致 | なし | `tools/gen_golden_vectors.py` が生成するテストベクタ |
 | 仮想時間シナリオ | firmware 全体の時間に関わる要件（NFR-01 の2.5秒、承認の流れ、故障と復帰、上位断、ウォッチドッグの再起動） | 1ms ずつ進める仮想時間 | `tests/scenario/sim_harness` と CSV |
 | 結合（ホスト版） | 実プロセスの再起動（execv）、pty 越しのフレーム、boot_id・seq・uptime の再開 | 実時間 | pytest（`tests/host_integration`）と iotspec の `FrameReader` |
 | 契約 | 上位との約束（起動の順、ACK、重複、上位断、符号化、seq、変換後の JSON Schema） | 実時間 | `iotspec-contract --role mcu-c-01` |

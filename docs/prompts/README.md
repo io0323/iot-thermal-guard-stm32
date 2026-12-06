@@ -1,4 +1,4 @@
-# Claude Code に渡したプロンプト（P1〜P8）
+# Claude Code に渡したプロンプト（P1〜P9）
 
 作品01は、設計書（[docs/design/](../design/)）と [CLAUDE.md](../../CLAUDE.md) をもとに、Claude Code にフェーズごとのプロンプトで実装させた。フェーズの分け方は [詳細設計書 第10章](../design/02-detailed-design.md) の表で、各プロンプトは「前提となる書類、作るもの、作らないもの、完了条件、止まるべき条件」の形で書いた。
 
@@ -12,6 +12,7 @@
 | P6 | [P6-prompt.md](P6-prompt.md) | Renode（プラットフォーム定義、DMA のモデル、Robot のテスト、Renode の上での契約テスト）、CI の renode ジョブ | [#6](https://github.com/io0323/iot-thermal-guard-stm32/pull/6) | #52〜#56 |
 | P7 | [P7-prompt.md](P7-prompt.md) | 書類の仕上げ（テスト仕様書とトレーサビリティの検査、実機フェーズの手順書、README、CHANGELOG） | [#7](https://github.com/io0323/iot-thermal-guard-stm32/pull/7)・[#8](https://github.com/io0323/iot-thermal-guard-stm32/pull/8) | — |
 | P8 | （本文はリポジトリにない） | 共通仕様 v0.2.4 への追従（DIAG、BOOT のリセット要因、INTERLOCK） | [#9](https://github.com/io0323/iot-thermal-guard-stm32/pull/9) | #57〜#66（#1〜#5 もこのフェーズで決定になった） |
+| P9 | （本文はリポジトリにない） | 共通仕様 v0.2.6 への追従（断の後の UPSTREAM_LOST、上位の再起動での cmd_ref） | この PR | #67 |
 
 ## プロンプトのあとに決めたこと
 

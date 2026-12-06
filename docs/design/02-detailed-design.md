@@ -2,7 +2,7 @@
 
 2026-11-21 · @io（原本：Claude Docs「作品01 詳細設計書」）
 
-要件定義・基本設計書（第8章の決定を含む）を実装できる粒度まで落とした書類。数値・型・順序はこの書類を正とし、UART の形とコード値は iot-common-spec v0.2.4 を正とする。ここにないことは実装で決めず、docs/open-questions.md に記録する。
+要件定義・基本設計書（第8章の決定を含む）を実装できる粒度まで落とした書類。数値・型・順序はこの書類を正とし、UART の形とコード値は iot-common-spec v0.2.6 を正とする。ここにないことは実装で決めず、docs/open-questions.md に記録する。
 
 ## 1. リポジトリとビルド
 
@@ -30,7 +30,7 @@ iot-thermal-guard-stm32/
 ├── renode/                    # nucleo_f401re.repl、.resc
 ├── tools/                     # gen_golden_vectors.py、gen_ntc_table.py、check_size.py
 ├── third_party/               # unity、cmock、cmsis_core、cmsis_device_f4、stm32f4xx_hal_driver（submodule）
-├── external/iot-common-spec/  # submodule。タグ v0.2.4 に固定
+├── external/iot-common-spec/  # submodule。タグ v0.2.6 に固定
 ├── docs/                      # open-questions.md、test-spec.md、adr/
 ├── CLAUDE.md / README.md
 └── .github/workflows/ci.yml
@@ -246,7 +246,7 @@ auto(t)= t < 35.00℃ → 0、 35.00〜45.00℃ → (t − 3500) × 400 ÷ 1000�
 
 ## 6. UART リンクと指令処理
 
-フレームの形とコード値は iot-common-spec v0.2.4 の第7章とゴールデンに従う。この章は、仕様が決めていない作品01の内側（キュー、順序、検証、記憶）を定める。
+フレームの形とコード値は iot-common-spec v0.2.6 の第7章とゴールデンに従う。この章は、仕様が決めていない作品01の内側（キュー、順序、検証、記憶）を定める。
 
 ### フレームの符号化と復号（lib と service/link）
 
@@ -273,9 +273,12 @@ auto(t)= t < 35.00℃ → 0、 35.00〜45.00℃ → (t − 3500) × 400 ÷ 1000�
 | --- | --- | --- |
 | UNKNOWN（起動直後） | ALIVE。EVENT なし | LOST。手動指定を解除し UPSTREAM\_LOST |
 | ALIVE | 時刻を更新 | LOST。手動指定を解除し UPSTREAM\_LOST |
-| LOST | ALIVE。UPSTREAM\_RESTORED | 何もしない |
+| LOST | ALIVE。UPSTREAM\_LOST を送り直してから UPSTREAM\_RESTORED | 何もしない |
 
 どちらの EVENT も INIT 中には送らず、INIT を抜けたときに状態を評価し直す。判定は task\_link（10ms）で行う。
+
+- 断の間に送った UPSTREAM\_LOST は線の上で失われうるので、LOST から戻ったら LOST を新しいフレーム（EVENT の次の seq、その時点の uptime\_ms、from・to はその時点の状態）で作って送り、続けて RESTORED を送る。前のフレームをそのまま送らない（共通仕様 v0.2.6 #54）。LOST の状態にいることが「断の間に LOST を送った」記録になるので、別の記録は持たない
+- 上位の再起動の検知（共通仕様 v0.2.6 #57）：上位の HEARTBEAT の uptime\_ms を覚えておき、前に受けた値より減ったら上位の再起動とみなして、command\_handler の重複キャッシュを消す（`upstream_peer_restarted()`・`cmd_forget_refs()`）。最初の1回は比べない。断（LOST）をはさんでも前の値を覚えている。uptime\_ms の一周（約49.7日）は仕様に定めがなく、文のとおり「減った」として扱う（open-questions #67）
 
 ### 指令処理（command\_handler）
 
@@ -292,7 +295,7 @@ auto(t)= t < 35.00℃ → 0、 35.00〜45.00℃ → (t − 3500) × 400 ÷ 1000�
 
 - 引数の長さが表と違えば rejected（invalid\_arg）。applied と limited は SET\_FAN\_OVERRIDE 以外では 0。rejected・failed では reason を必ず入れる
 - ACK を送信キューに入れられないときは、実際の実行結果をそのまま重複キャッシュに残し、tx\_dropped を数える（作品03の再送で正しい ACK が届く）。failed（internal）は現時点で使う場面がない。expired は返さない（共通仕様 v0.2.2 #40）
-- 重複キャッシュ：16件の静的な配列（cmd\_ref、status、reason、limited、applied）。古いものから上書き。重複による再送はリースを延長しない
+- 重複キャッシュ：16件の静的な配列（cmd\_ref、status、reason、limited、applied）。古いものから上書き。重複による再送はリースを延長しない。上位が再起動したら（上の上位監視）全件を消す。手動指定・しきい値・件数（cmd\_duplicates）は消さない（共通仕様 v0.2.6 #57）
 - リースの期限は task\_link が10msごとに `now - expires >= 0` で判定し、切れたら手動指定を解除して出力を再計算する。上位断（LOST）でも解除する
 
 ## 7. ヘルス・リセット・boot\_id・診断
@@ -384,9 +387,9 @@ mcu_c_01 [--temp <℃>] [--scenario <file.csv>] [--log <file.jsonl>] [UART_PATH]
 | 段 | 対象 | 手段 | 主な観点 |
 | --- | --- | --- | --- |
 | 単体 | lib・service・app の各モジュール | Unity＋CMock。ポートはモック | COBS・CRC の往復、変換表の境界、フィルタ、遷移表の全行（状態×入力の全組合せ）、指令の全検証条件、重複キャッシュの押し出し、送信キューの満杯 |
-| ゴールデン | フレームの符号化・復号 | iot-common-spec v0.2.4 の `uart/golden/*.json` から生成したテストベクタ | 下記 |
+| ゴールデン | フレームの符号化・復号 | iot-common-spec v0.2.6 の `uart/golden/*.json` から生成したテストベクタ | 下記 |
 | 仮想時間シナリオ | app＋service＋フェイクのポート | `tests/scenario/sim_harness`（1ms ずつ時間を進める）＋CSV | NFR-01 の2.5秒、承認の流れ、センサー故障と復帰、上位断10秒、リースの期限ちょうど、STATE の60秒周期、uptime\_ms の一周をまたぐ動作 |
-| 契約 | ホスト版のバイナリ | `iotspec-contract --role mcu-c-01 --target-cmd "./build/host/mcu_c_01 {uart}" --junit contract.xml` | 11チェックすべて |
+| 契約 | ホスト版のバイナリ | `iotspec-contract --role mcu-c-01 --target-cmd "./build/host/mcu_c_01 {uart}" --junit contract.xml` | 12チェックすべて（v0.2.6） |
 | Renode | target-renode の .elf | Robot Framework（renode-test） | 起動と STATE→BOOT、TELEMETRY の1秒周期、CMD と ACK、ウォッチドッグリセット、PWM のレジスタ値 |
 
 ### ゴールデンのテストベクタ
@@ -401,7 +404,7 @@ mcu_c_01 [--temp <℃>] [--scenario <file.csv>] [--log <file.jsonl>] [UART_PATH]
 
 | ジョブ | 内容 | 追加するフェーズ |
 | --- | --- | --- |
-| host | submodule ごと取り出し → host-debug でビルド → CTest → `uv tool install "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.4"` → 契約テスト → JUnit・ログを成果物に | P1 |
+| host | submodule ごと取り出し → host-debug でビルド → CTest → `uv tool install "iotspec @ git+https://github.com/io0323/iot-common-spec@v0.2.6"` → 契約テスト → JUnit・ログを成果物に | P1 |
 | quality | host-coverage で gcovr（app・service の行 80% 以上）、cppcheck（MISRA アドオン）、clang-tidy、lizard（循環的複雑度 10 以下）、Doxygen の警告ゼロ、malloc・float の grep | P4 |
 | target | arm-none-eabi-gcc で target-debug と target-release。`tools/check_size.py` が Flash 64KB・RAM 16KB 以内を確かめる | P5 |
 | renode | target-renode をビルドして renode-test。続けて Renode で契約テスト（先に仮想時間と実時間の比を確かめる。ADR-0006） | P6 |
